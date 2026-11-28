@@ -51,7 +51,7 @@ def _parse_time(txt):
     return 18, 30
 
 
-RUN_AT = _parse_time(os.environ.get('BIST_TG_TIME', '18:30'))
+RUN_AT = max(_parse_time(os.environ.get('BIST_TG_TIME', '18:30')), SESSION_DONE_HOUR_MIN)   # kapanis seansi bitmeden (18:15 oncesi) taranmaz
 
 
 def _load_last():
