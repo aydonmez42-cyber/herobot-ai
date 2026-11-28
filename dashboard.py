@@ -4408,7 +4408,7 @@ function renderSt(){
   if(st){
     if(stCache.status==='SCANNING') st.textContent=T15('Taranıyor… ','Scanning… ')+(stCache.progress||0)+'/'+(stCache.total||'?');
     else if(busy) st.textContent=T15('Başka bir tarama çalışıyor…','Another scan is running…');
-    else if(stCache.finished_at) st.innerHTML=T15('Son tarama: ','Last scan: ')+stFmtTR(stCache.finished_at)+' (TR) · '+stSideLinks(nL,nS,'stFilter');
+    else if(stCache.finished_at){ const _ad=stCache.asof?new Date(stCache.asof):null; const _old=(stCache.status==='ERROR')||(_ad&&(Date.now()-_ad.getTime())>100*60000); st.innerHTML=T15('Son tarama: ','Last scan: ')+stFmtTR(stCache.finished_at)+' (TR)'+(_ad?T15(' · Veri: ',' · Data: ')+stFmtTR(stCache.asof)+' (TR)':'')+' · '+stSideLinks(nL,nS,'stFilter')+(_old?' <span style="color:#f6465d;font-weight:700">'+T15('⚠ Veriler eski, son tarama başarısız','⚠ Data is stale, last scan failed')+'</span>':''); }
     else st.textContent=T15('İlk saat başı taraması bekleniyor…','Waiting for the first hourly scan…');
   }
   const lblTr='15 dakikalık', lblEn='15m';

@@ -387,7 +387,7 @@ def background_loop():
                 if not ok_s:                                   # baslatilamadi: nedeni hem loga hem panele yaz (10 dk'da bir)
                     with _lock:
                         if _state['status'] != 'SCANNING':
-                            _state['last_error'] = 'Otomatik tarama baslatilamadi: ' + msg_s
+                            _state['start_note'] = msg_s          # gercek tarama hatasini (last_error) EZME; yalniz not olarak sakla
                     if time.time() - _diag['t'] > 600:
                         _diag['t'] = time.time(); print(f'SCAN-ST | otomatik tarama baslatilamadi: {msg_s}', flush=True)
             else:
