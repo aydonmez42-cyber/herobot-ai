@@ -11589,5 +11589,10 @@ def start_dashboard():
     threading.Thread(target=bist_background_loop, daemon=True).start()
     threading.Thread(target=us_background_loop, daemon=True).start()
     threading.Thread(target=telegram_link.poll_loop, daemon=True).start()
+    try:
+        import bist_daily_telegram
+        threading.Thread(target=bist_daily_telegram.loop, daemon=True).start()   # her is gunu 18:30 BIST gunluk Supertrend alim listesi -> Telegram
+    except Exception as _e:
+        print(f'BIST TG | baslatilamadi: {type(_e).__name__}: {_e}', flush=True)
     threading.Thread(target=trial_expiry_notify_loop, daemon=True).start()
     server.serve_forever()
