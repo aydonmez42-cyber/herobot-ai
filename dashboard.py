@@ -8201,11 +8201,16 @@ async function runAiAnalysis(){
   btn.disabled=false; btn.textContent=t('ai.runBtn');
 }
 
+function taLink(sym){
+  sym=String(sym||"");
+  if(!/USDT$/.test(sym)) return sym;
+  return '<a href="/analysis?tv='+encodeURIComponent("BINANCE:"+sym+".P")+'&iv=15" style="color:var(--accent);text-decoration:none" title="Teknik analiz"><b>'+sym+'</b> \u2197</a>';
+}
 let historyCache=null;
 function renderHistory(d){
   historyCache=d;
   try{ ctRenderChrome(d); }catch(e){}
-  document.getElementById('history').innerHTML=(d.history||[]).map(tr=>`<tr><td>${tr.exit_time||'—'}</td><td><span class="pill ${String(tr.side).toLowerCase()}">${tr.side}</span></td><td>${tr.symbol}</td><td class="num">${num(tr.entry_price)}</td><td class="num">${num(tr.exit_price)}</td><td class="num ${cls(tr.net_pnl)}"><b>${money(tr.net_pnl)}</b></td><td class="wrap-cell">${tr.reason||''}</td></tr>`).join('') || `<tr><td colspan="7" class="empty">${t('history.noClosedTrades')}</td></tr>`;
+  document.getElementById('history').innerHTML=(d.history||[]).map(tr=>`<tr><td>${tr.exit_time||'—'}</td><td><span class="pill ${String(tr.side).toLowerCase()}">${tr.side}</span></td><td>${taLink(tr.symbol)}</td><td class="num">${num(tr.entry_price)}</td><td class="num">${num(tr.exit_price)}</td><td class="num ${cls(tr.net_pnl)}"><b>${money(tr.net_pnl)}</b></td><td class="wrap-cell">${tr.reason||''}</td></tr>`).join('') || `<tr><td colspan="7" class="empty">${t('history.noClosedTrades')}</td></tr>`;
 }
 function renderClosedSummary(d){
   const st=(d && d.stats) || {};
@@ -8792,7 +8797,7 @@ function renderMyLive(d){
   }).join('') || `<tr><td colspan="9" class="empty">${t('liveOpen.noOpenPositions')}</td></tr>`;
 
   document.getElementById('liveMineClosedRows').innerHTML = closed.map(tr=>{
-    return `<tr><td>${fmtTR(tr.exit_time)}</td><td><span class="pill ${String(tr.side).toLowerCase()}">${tr.side}</span></td><td>${tr.symbol}</td>`
+    return `<tr><td>${fmtTR(tr.exit_time)}</td><td><span class="pill ${String(tr.side).toLowerCase()}">${tr.side}</span></td><td>${/USDT$/.test(String(tr.symbol||''))?`<a href="/analysis?tv=${encodeURIComponent('BINANCE:'+tr.symbol+'.P')}&iv=15" style="color:var(--accent);text-decoration:none" title="Teknik analiz"><b>${tr.symbol}</b> ↗</a>`:tr.symbol}</td>`
       +`<td class="num">${livePxFmt(tr.entry_price)}</td><td class="num">${livePxFmt(tr.exit_price)}</td>`
       +`<td class="num ${cls(tr.pnl)}"><b>${money(tr.pnl)}</b></td><td class="wrap-cell">${tr.reason||''}</td></tr>`;
   }).join('') || `<tr><td colspan="7" class="empty">${t('history.noClosedLiveTrades')}</td></tr>`;
