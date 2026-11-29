@@ -114,6 +114,9 @@ def simulate(df, fee_pct, warm, emerg=None, events=None, d=None, adx_arr=None, a
         d = sts.st_calc(df, sts.ST_PERIOD, sts.ST_MULT)["supertrend_direction"].to_numpy()
     o, h, l, c = (df[k].to_numpy() for k in ("open", "high", "low", "close"))
     n = len(df); trades = []; busy_until = -1
+    _pc = np.r_[c[0], c[:-1]]                                # ATR izleyen kilit icin ATR% (14 mum Wilder; onceki kapanmis mum degeri kullanilir)
+    _trr = np.maximum(h - l, np.maximum(np.abs(h - _pc), np.abs(l - _pc)))
+    _atrp_trail = pd.Series(_trr).ewm(alpha=1.0 / sts.EXT_ATR_PERIOD, adjust=False).mean().to_numpy() / np.where(c > 0, c, np.nan) * 100.0
     emerg = sts.EMERGENCY_STOP_PCT if emerg is None else emerg
     last_flip = {"LONG": -10**9, "SHORT": -10**9}
     if confirm > 0:                                          # onay kurali: sinyalden `confirm` mum sonra, arada ters donus/stop yoksa gir
@@ -172,7 +175,7 @@ def simulate(df, fee_pct, warm, emerg=None, events=None, d=None, adx_arr=None, a
         while j < n:
             adverse = (l[j] if side == 1 else h[j]); fav = (h[j] if side == 1 else l[j])
             adv_pct = side * (adverse - entry) / entry * 100
-            fl = sts.lock_floor(peak)
+            fl = sts.lock_floor(peak, float(_atrp_trail[j - 1]) if j > 0 else None)
             if emerg > 0 and adv_pct <= -emerg:                    # emerg=0: acil stop kapali
                 exit_pct, reason = -emerg, "EMERGENCY_STOP"; break
             if fl is not None and adv_pct <= fl:

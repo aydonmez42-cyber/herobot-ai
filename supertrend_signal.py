@@ -52,7 +52,7 @@ def _parse_tiers(txt):
 
 # Basamakli kar kilidi: "zirve_kar:kilitli_kar" ciftleri (fiyat uzerinden %). Zirve kar ilk degere ulasinca
 # kar o seviyenin kilidine iner, kilit zirve buyudukce yukselir. Son basamagin ustunde kilit = zirve - (son_zirve - son_kilit).
-LOCK_TIERS = _parse_tiers(os.environ.get("ST_LOCK_TIERS", "2:1.5,3:2,4:3"))
+LOCK_TIERS = _parse_tiers(os.environ.get("ST_LOCK_TIERS", "3:2,4:3"))
 TRAIL_ARM_PCT = LOCK_TIERS[0][0]
 TRAIL_FLOOR_PCT = LOCK_TIERS[0][1]
 
@@ -75,6 +75,14 @@ def _parse_gaps(txt):
 TRAIL_GAPS = _parse_gaps(os.environ.get("ST_TRAIL_GAPS", "none"))      # son basamak (+%4 -> %3) ustunde kilit = zirve - 1 puan (+%5 -> %4, +%6 -> %5 ...)
 
 
+# ATR izleyen kilit: zirve kar ATR_TRAIL_ARM_PCT'ye ulasinca taban = zirve - MULT x ATR% (ATR: 14 mum, kapanmis mumlar; taban en az MIN_LOCK %).
+# Sabit ilk basamak kalktigi icin 2-3% zirve bolgesini coinin kendi oynakligina gore korur; basamaklarla birlikte kullanilir, ikisinden YUKSEK taban gecerlidir.
+ATR_TRAIL_ON = os.environ.get("ST_ATR_TRAIL", "on").strip().lower() not in ("0", "false", "off", "no")
+ATR_TRAIL_ARM_PCT = float(os.environ.get("ST_ATR_TRAIL_ARM_PCT", "2.0"))
+ATR_TRAIL_MULT = float(os.environ.get("ST_ATR_TRAIL_MULT", "2.5"))
+ATR_TRAIL_MIN_LOCK = float(os.environ.get("ST_ATR_TRAIL_MIN_LOCK", "0.5"))
+
+
 def _gap_for(peak):
     gap = None
     for a, g in TRAIL_GAPS:
@@ -91,29 +99,30 @@ BREAKEVEN_FLOOR_PCT = float(os.environ.get("ST_BREAKEVEN_FLOOR_PCT", "0.1"))
 
 def pos_floor(pos, peak):
     """Pozisyonun etkin koruma tabani %: kilit basamaklari ile basabas tabaninin buyugu; yoksa None."""
-    fl = lock_floor(peak)
+    fl = lock_floor(peak, pos.get("atr_pct"))
     be = pos.get("be_floor")
     if be is not None:
         fl = float(be) if fl is None else max(fl, float(be))
     return fl
 
 
-def lock_floor(peak):
-    """Zirve kara gore korunan (kilitli) kar %; henuz kilit yoksa None."""
-    if not LOCK_TIERS:
-        return None
+def lock_floor(peak, atr_pct=None):
+    """Zirve kara gore korunan (kilitli) kar %; henuz kilit yoksa None. atr_pct (ATR/fiyat %) verilirse ATR izleyen kilit de hesaba katilir."""
     fl = None
-    for arm, floor in LOCK_TIERS:
-        if peak >= arm:
-            fl = floor
-    if fl is None:
-        return None
-    arm, floor = LOCK_TIERS[-1]
-    if peak > arm:
-        fl = max(fl, peak - (arm - floor))
-    gap = _gap_for(peak)
-    if gap is not None:
-        fl = max(fl, peak - gap)
+    if LOCK_TIERS:
+        for arm, floor in LOCK_TIERS:
+            if peak >= arm:
+                fl = floor
+        if fl is not None:
+            arm, floor = LOCK_TIERS[-1]
+            if peak > arm:
+                fl = max(fl, peak - (arm - floor))
+            gap = _gap_for(peak)
+            if gap is not None:
+                fl = max(fl, peak - gap)
+    if ATR_TRAIL_ON and atr_pct and atr_pct == atr_pct and atr_pct > 0 and peak >= ATR_TRAIL_ARM_PCT:
+        af = max(ATR_TRAIL_MIN_LOCK, peak - ATR_TRAIL_MULT * float(atr_pct))
+        fl = af if fl is None else max(fl, af)
     return fl
 
 
@@ -132,6 +141,8 @@ def tp_text():
 
 def lock_tiers_text():
     t = " · ".join(f"+%{a:g} → %{f:g}" for a, f in LOCK_TIERS)
+    if ATR_TRAIL_ON:
+        t += f" · ATR izleyen kilit: zirve ≥ %{ATR_TRAIL_ARM_PCT:g} iken zirve − {ATR_TRAIL_MULT:g}×ATR (en az %{ATR_TRAIL_MIN_LOCK:g})"
     if TRAIL_GAPS:
         t += " · sonrasında zirvenin " + ", ".join(f"+%{a:g}'dan itibaren {g:g}" for a, g in TRAIL_GAPS) + " puan altı"
     return t
@@ -523,6 +534,16 @@ def _atr_at(ind, t):
         return None
 
 
+def update_atr_pct(pos, ind, last_price):
+    """Pozisyona guncel ATR% (ATR / fiyat * 100, kapanmis mumlar) yazar; ATR izleyen kilit bunu kullanir."""
+    try:
+        a = _atr_at(ind, None)
+        if a and last_price and float(last_price) > 0:
+            pos["atr_pct"] = a / float(last_price) * 100.0
+    except Exception:
+        pass
+
+
 def entry_allowed(sig, last_price, ind=None, symbol=None):
     """Tarama filtreleri. (ok, neden) doner. 24s degisim filtresi YOK (kaldirildi).
     ind verilirse (kapanmis mumlar) son mumun Supertrend'e gore konumu da sart."""
@@ -638,6 +659,7 @@ def check_exit(pos, df, last_price):
         return "EMERGENCY_STOP"
     if TP_PCT > 0 and profit >= TP_PCT:
         return "TP"
+    update_atr_pct(pos, df, last_price)
     _fl = pos_floor(pos, peak)
     if _fl is not None and profit <= _fl:
         pos["exit_info"] = {"peak": peak, "floor": _fl, "profit": profit}   # cikis kaydi/mesaji icin (kilit seviyesi, zirve, tetik anindaki kar)

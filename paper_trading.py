@@ -2434,6 +2434,7 @@ def st_manage_positions(state, now):
             profit = sign * (price - p['entry_price']) / p['entry_price'] * 100.0
             state.setdefault('watchlist_signals', {})[symbol] = {'price': price, 'final': p['side'], 'updated_at': now.isoformat()}
             p['peak_pct'] = max(float(p.get('peak_pct') or 0.0), profit)
+            sts.update_atr_pct(p, ind, price)
             _fl = sts.pos_floor(p, p['peak_pct'])
             p['trail_active'] = _fl is not None
             p['trail_stop'] = (p['entry_price'] * (1 + sign * _fl / 100.0)) if _fl is not None else None
