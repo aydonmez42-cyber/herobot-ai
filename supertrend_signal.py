@@ -651,7 +651,7 @@ def pullback_ok(sig, ind, last_price):
     return True, "PULLBACK"
 
 
-UT_EXIT_ENABLED = os.environ.get("ST_UT_EXIT", "1").strip().lower() not in ("0", "false", "off", "no")   # ters yonlu UT Bot sinyalinde cik
+UT_EXIT_ENABLED = os.environ.get("ST_UT_EXIT", "0").strip().lower() in ("1", "true", "on", "yes")   # ters yonlu UT Bot sinyalinde cik: VARSAYILAN KAPALI (stop yalnizca Supertrend ters kirilimi); acmak icin ST_UT_EXIT=1
 # Kilit cikisi dolum fiyati: 'floor' = kilit seviyesi (borsada durdurma emri gibi), 'market' = tetik anindaki fiyat
 LOCK_FILL = os.environ.get("ST_LOCK_FILL", "floor").strip().lower()
 
