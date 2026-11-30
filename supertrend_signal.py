@@ -168,7 +168,9 @@ EMERGENCY_STOP_PCT = float(os.environ.get("ST_EMERGENCY_STOP_PCT", "15"))       
 # Islem acilmayacak semboller (altin/gumus tokenlari: fiyat neredeyse hic oynamaz, sinyal anlamsiz)
 EXCLUDE_SYMBOLS = {x.strip().upper() for x in os.environ.get("ST_EXCLUDE_SYMBOLS", "PAXGUSDT,XAUTUSDT,XAUUSDT,XAGUSDT").split(",") if x.strip()}
 # Girişte Supertrend stopu fiyattan bu % den uzaksa islem acilmaz (cok oynak coin; acil stop yok -> kayip siniri). 0 = kapali
-MAX_STOP_DIST_PCT = 0.0   # stop mesafesi siniri KALDIRILDI (STOP_TOO_FAR yok). Boyut risk bazli: bakiye x ST_RISK_PCT / stop mesafesi; Railway ST_MAX_STOP_DIST_PCT degiskeni artik okunmaz
+MAX_STOP_DIST_PCT = float(os.environ.get("ST_MAX_STOP_DIST_PCT", "15"))   # giriste Supertrend stopu fiyattan bu %'den uzaksa girilmez (STOP_TOO_FAR). Acil stop %15 oldugu icin bunun ustu anlamsiz. 0 = kapali
+MAX_ATR_PCT = float(os.environ.get("ST_MAX_ATR_PCT", "3.5"))               # ATR(14)/fiyat % bu degerden buyukse girilmez (ATR_TOO_HIGH): asiri oynak coin. 0 = kapali
+MAX_RISK_USD = float(os.environ.get("ST_MAX_RISK_USD", "60"))              # tek islemde stop olursa kaybedilecek tutar bunu asmayacak sekilde nominal kucultulur. 0 = kapali
 
 
 # Pozisyon boyutu (paper): risk bazli. Stop olursa kaybedilecek tutar = guncel bakiyenin RISK_PCT %'si
@@ -183,15 +185,26 @@ REGIME_SYMBOL = os.environ.get("ST_REGIME_SYMBOL", "BTCUSDT").upper()
 
 def position_notional(equity, open_notional, price, level, base_usd):
     """(nominal_usd, neden). Risk bazli boyut: risk_usd / stop_mesafesi, ust/alt sinir ve toplam maruziyet siniri ile.
-    nominal 0 ise pozisyon acilmaz."""
+    Etkin stop mesafesi = min(Supertrend stop mesafesi, acil stop %): kayip acil stopla sinirli oldugu icin ikisinden yakin olan alinir.
+    ST_MAX_RISK_USD: sabit boyutta bile nominal = min(sabit, MAX_RISK_USD / etkin_mesafe). nominal 0 ise pozisyon acilmaz."""
+    dist = abs(price - level) / price if (price and level) else 0.06
+    if EMERGENCY_STOP_PCT > 0:
+        dist = min(dist, EMERGENCY_STOP_PCT / 100.0)
+    dist = max(dist, 0.005)                      # cok yakin stopta boyut sismesin
+    risk_cap = (MAX_RISK_USD / dist) if MAX_RISK_USD > 0 else None
     if RISK_PCT <= 0:
-        return float(base_usd), None
+        n = float(base_usd)
+        if risk_cap is not None and risk_cap < n:
+            n = risk_cap
+            if n < MIN_NOTIONAL_USD:
+                return 0.0, "TOO_SMALL"
+        return float(n), None
     equity = float(equity or 0.0)
     if equity <= 0 or not price:
         return 0.0, "NO_EQUITY"
-    dist = abs(price - level) / price if level else 0.06
-    dist = max(dist, 0.005)                      # cok yakin stopta boyut sismesin
     n = min(equity * RISK_PCT / 100.0 / dist, MAX_NOTIONAL_USD)
+    if risk_cap is not None:
+        n = min(n, risk_cap)
     room = equity * MAX_EXPOSURE_X - float(open_notional or 0.0)
     if room < n:
         n = room
@@ -398,7 +411,7 @@ def ut_entry_signal(df):
 # ---- Birlesik (konfluans) giris: Supertrend kirilimi + UT Bot sinyali ayni yonde, ayni mumda ya da birbirini 1 mum arayla izleyerek ----
 CONF_ENABLED = os.environ.get("ST_CONFLUENCE_ENABLED", "1").strip().lower() not in ("0", "false", "off", "no")
 CONF_WINDOW_BARS = max(1, int(float(os.environ.get("ST_CONFLUENCE_WINDOW_BARS", "4"))))   # iki olaydan SON olani son N kapanmis mumdan birinde olmali (yas 0..N-1)
-CONF_SKIP_LATE = os.environ.get("ST_CONFLUENCE_SKIP_LATE", "1").strip().lower() not in ("0", "false", "off", "no")   # konfluansta LATE_ENTRY kapisi atlanir
+CONF_SKIP_LATE = os.environ.get("ST_CONFLUENCE_SKIP_LATE", "0").strip().lower() not in ("0", "false", "off", "no")   # konfluansta LATE_ENTRY kapisi atlanir
 
 
 def confluence_signal(df):
@@ -567,7 +580,11 @@ def entry_allowed(sig, last_price, ind=None, symbol=None):
         if line is None and sig.get("st") is not None:
             line = float(sig["st"])
         if line is not None and abs(last_price - line) / last_price * 100.0 > MAX_STOP_DIST_PCT:
-            return False, "STOP_TOO_FAR"
+            return False, f"STOP_TOO_FAR(stop mesafesi %{abs(last_price - line) / last_price * 100.0:.1f} > %{MAX_STOP_DIST_PCT:g})"
+    if MAX_ATR_PCT > 0 and ind is not None and last_price:
+        _a14 = _atr_at(ind, None)
+        if _a14 and _a14 / float(last_price) * 100.0 > MAX_ATR_PCT:
+            return False, f"ATR_TOO_HIGH(ATR %{_a14 / float(last_price) * 100.0:.1f} > %{MAX_ATR_PCT:g})"
     _ref = sig.get("level") if sig.get("level") is not None else sig.get("ext_level")
     _atr_v = _atr_at(ind, sig.get("signal_time")) if (MAX_BREAKOUT_EXT_ATR > 0 and _ref and ind is not None and sig.get("signal_close")) else None
     if _atr_v:
