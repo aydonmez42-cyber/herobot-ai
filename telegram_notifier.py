@@ -1,6 +1,8 @@
 import html
 import os
+import re
 import requests
+from urllib.parse import quote
 
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip()
 TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '').strip()
@@ -13,6 +15,35 @@ TELEGRAM_ENABLED = bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID)
 TELEGRAM_BOT_ENABLED = bool(TELEGRAM_BOT_TOKEN)
 
 _bot_username = None
+
+
+# Mesajlardaki coin sembolleri (BLURUSDT gibi) tiklanabilir baglanti olur: Teknik Analiz sayfasinda 15 dk grafik acilir.
+# Duz metin korunur (parse_mode yok); Telegram "entities" ile baglanti eklenir. Kapatmak icin TG_SYMBOL_LINKS=off.
+SYMBOL_LINKS = os.environ.get('TG_SYMBOL_LINKS', 'on').strip().lower() not in ('0', 'false', 'off', 'no')
+PUBLIC_BASE_URL = (os.environ.get('PUBLIC_BASE_URL') or 'https://www.herobot-ai.com').strip().rstrip('/')
+_SYMBOL_RE = re.compile(r'(?<![A-Za-z0-9])([A-Z0-9]{2,15}USDT)(?![A-Za-z0-9])')
+
+
+def analysis_url(symbol: str, interval: str = '15') -> str:
+    return f'{PUBLIC_BASE_URL}/analysis?tv={quote("BINANCE:" + symbol + ".P", safe="")}&iv={interval}'
+
+
+def symbol_entities(text: str, limit: int = 40):
+    """Metindeki XXXUSDT sembolleri icin Telegram 'text_link' entity listesi (offset/length UTF-16 birimi)."""
+    ents = []
+    if not SYMBOL_LINKS or not text:
+        return ents
+    for m in _SYMBOL_RE.finditer(text):
+        sym = m.group(1)
+        ents.append({
+            'type': 'text_link',
+            'offset': len(text[:m.start()].encode('utf-16-le')) // 2,
+            'length': len(sym),
+            'url': analysis_url(sym),
+        })
+        if len(ents) >= limit:
+            break
+    return ents
 
 
 def _api(method: str, payload=None, timeout=15):
@@ -54,7 +85,14 @@ def send_to_detailed(chat_id, text: str):
         print('TELEGRAM | send SKIPPED | chat_id boş', flush=True)
         return False, 'chat_id boş.'
     try:
-        r = _api('sendMessage', {'chat_id': chat_id, 'text': text}, timeout=15)
+        payload = {'chat_id': chat_id, 'text': text}
+        ents = symbol_entities(text)
+        if ents:
+            payload['entities'] = ents
+        r = _api('sendMessage', payload, timeout=15)
+        if r.status_code == 400 and ents:                          # baglanti eklenemediyse mesaj yine de duz metin olarak gitsin
+            print(f'TELEGRAM | sembol baglantisi reddedildi, duz metin gonderiliyor | {r.text[:160]}', flush=True)
+            r = _api('sendMessage', {'chat_id': chat_id, 'text': text}, timeout=15)
         if r.status_code != 200:
             print(f'TELEGRAM | send ERROR | chat_id={chat_id} | HTTP {r.status_code} | {r.text[:300]}', flush=True)
             try:
