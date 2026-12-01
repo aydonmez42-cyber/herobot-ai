@@ -5634,8 +5634,8 @@ async function taRefreshPos(){
   fetch('/api/ta/bot_status?tv='+encodeURIComponent(TA.tv||''),{cache:'no-store'}).then(r=>r.json()).then(j=>{
     const bb=document.getElementById('taBotBtn'); if(!bb||!j||bb.textContent==='Ekleniyor…') return;
     if(j.in_bot){ bb.textContent='Robotta ✓'; bb.disabled=true; } else { bb.textContent='Robota Ekle'; bb.disabled=false; }
-    const mb=document.getElementById('taManBtn'); let adm=false; try{ adm=!!isAdmin; }catch(e){}
-    if(mb) mb.style.display=(adm&&/^BINANCE:/i.test(TA.tv||'')&&!j.has_position)?'':'none';
+    const mb=document.getElementById('taManBtn'); const adm=!!j.is_admin;
+    if(mb) mb.style.display=(adm&&!j.has_position&&/USDT$/i.test(taSymFromTv(TA.tv||'')||''))?'':'none';
   }).catch(()=>{});
   if(!sym){ box.style.display='none'; return; }
   let d; try{ d=await (await fetch('/api/watchlist',{cache:'no-store'})).json(); }catch(e){ return; }
@@ -10862,7 +10862,7 @@ class Handler(BaseHTTPRequestHandler):
             _q=parse_qs(urlparse(self.path).query)
             _sym=ta_parse_market((_q.get('tv') or [''])[0])[0]
             _st=read_state()
-            self._send_json({'in_bot': bool(_sym) and (_sym in (_st.get('watchlist') or {}) or _sym in (_st.get('positions') or {})), 'has_position': bool(_sym) and _sym in (_st.get('positions') or {})})
+            self._send_json({'in_bot': bool(_sym) and (_sym in (_st.get('watchlist') or {}) or _sym in (_st.get('positions') or {})), 'has_position': bool(_sym) and _sym in (_st.get('positions') or {}), 'is_admin': bool(auth.is_admin(self._current_user()))})
             return
         if path=='/api/ta/manual_open':
             _u=self._current_user()
