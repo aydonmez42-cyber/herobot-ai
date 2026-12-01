@@ -24,6 +24,9 @@ PUBLIC_BASE_URL = (os.environ.get('PUBLIC_BASE_URL') or 'https://www.herobot-ai.
 _SYMBOL_RE = re.compile(r'(?<![A-Za-z0-9])([A-Z0-9]{2,15}USDT)(?![A-Za-z0-9])')
 
 
+_BIST_LINE_RE = re.compile(r'(?m)^\d{1,3}\. ([A-Z][A-Z0-9]{1,5}) · ₺')
+
+
 def analysis_url(symbol: str, interval: str = '15') -> str:
     return f'{PUBLIC_BASE_URL}/analysis?tv={quote("BINANCE:" + symbol + ".P", safe="")}&iv={interval}'
 
@@ -43,6 +46,16 @@ def symbol_entities(text: str, limit: int = 40):
         })
         if len(ents) >= limit:
             break
+    # BIST gunluk rapor satirlari: "1. THYAO · ..." -> BIST hissesi, gunluk grafik
+    for m in _BIST_LINE_RE.finditer(text):
+        if len(ents) >= limit:
+            break
+        ents.append({
+            'type': 'text_link',
+            'offset': len(text[:m.start(1)].encode('utf-16-le')) // 2,
+            'length': len(m.group(1)),
+            'url': f'{PUBLIC_BASE_URL}/analysis?tv={quote("BIST:" + m.group(1), safe="")}&iv=D',
+        })
     return ents
 
 
