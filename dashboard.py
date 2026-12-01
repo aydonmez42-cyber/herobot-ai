@@ -5335,7 +5335,7 @@ body.ta-nolock{overflow:hidden}
       <a id="ownChartLabel" class="ta-tvlink" href="#" target="_blank" rel="noopener" title="TradingView'de aç">—</a>
       <a id="taTvOpen" class="ta-tvopen" href="#" target="_blank" rel="noopener">Tradingview'de aç</a>
     </div>
-    <div class="ta-head-right"><button type="button" id="taBotBtn" class="ta-botbtn" onclick="taAddToBot()" title="Bu coini robot takip listesine ekle">Robota Ekle</button></div>
+    <div class="ta-head-right"><button type="button" id="taManBtn" class="ta-botbtn" style="display:none;margin-right:6px;background:transparent;color:var(--accent);border:1px solid var(--accent)" onclick="taManualOpen()" title="Supertrend yönünde, robot kurallarıyla yönetilen manuel pozisyon aç">Manuel Aç</button><button type="button" id="taBotBtn" class="ta-botbtn" onclick="taAddToBot()" title="Bu coini robot takip listesine ekle">Robota Ekle</button></div>
   </div>
   <div class="ta-botmsg" id="taBotMsg"></div>
   <div class="ta-tools" id="taTools">
@@ -5567,6 +5567,20 @@ async function taAddToBot(){
     btn.textContent='Robotta ✓';
   }catch(e){ show('Bağlantı hatası.',true); btn.textContent=old; btn.disabled=false; }
 }
+async function taManualOpen(){
+  const box=document.getElementById('taBotMsg'), tv=(_own&&_own.tv)||TA.tv;
+  const show=(t,err)=>{ box.style.display='block'; box.style.color=err?'#e5534b':'var(--text)'; box.textContent=t; };
+  if(!tv){ show('Önce bir coin seçin.',true); return; }
+  try{
+    const r=await fetch('/api/ta/manual_open?tv='+encodeURIComponent(tv),{cache:'no-store'}); const d=await r.json().catch(()=>({}));
+    if(!d.ok){ show(d.error||'Önizleme alınamadı.',true); return; }
+    const msg=d.symbol+' için '+d.side+' yönünde MANUEL pozisyon açılsın mı?\n\nGiriş ≈ '+taPx(d.price)+'\nStop (Supertrend çizgisi) ≈ '+taPx(d.stop)+' (%'+d.stop_pct.toFixed(2)+' uzakta)\n\nStop, kâr kilidi ve acil stop robot kurallarıyla otomatik yönetilir. Canlı hesaplara yansımaz.';
+    if(!confirm(msg)) return;
+    const r2=await fetch('/api/ta/manual_open?tv='+encodeURIComponent(tv)+'&side='+d.side,{cache:'no-store'}); const d2=await r2.json().catch(()=>({}));
+    if(!d2.ok){ show(d2.error||'Açılamadı.',true); return; }
+    show('✓ '+d2.symbol+' için manuel '+d2.side+' isteği alındı; pozisyon birkaç saniye içinde açılır (Robot İşlem Takibi\'nde MANUEL olarak görünür).');
+  }catch(e){ show('Bağlantı hatası.',true); }
+}
 function taTvUrl(){
   const tv=(_own&&_own.tv)||TA.tv; if(!tv) return '';
   const tf=document.getElementById('ownChartTf').value, m={'15m':'15','1h':'60','4h':'240','1d':'D','1w':'W'};
@@ -5620,6 +5634,8 @@ async function taRefreshPos(){
   fetch('/api/ta/bot_status?tv='+encodeURIComponent(TA.tv||''),{cache:'no-store'}).then(r=>r.json()).then(j=>{
     const bb=document.getElementById('taBotBtn'); if(!bb||!j||bb.textContent==='Ekleniyor…') return;
     if(j.in_bot){ bb.textContent='Robotta ✓'; bb.disabled=true; } else { bb.textContent='Robota Ekle'; bb.disabled=false; }
+    const mb=document.getElementById('taManBtn'); let adm=false; try{ adm=!!isAdmin; }catch(e){}
+    if(mb) mb.style.display=(adm&&/^BINANCE:/i.test(TA.tv||'')&&!j.has_position)?'':'none';
   }).catch(()=>{});
   if(!sym){ box.style.display='none'; return; }
   let d; try{ d=await (await fetch('/api/watchlist',{cache:'no-store'})).json(); }catch(e){ return; }
@@ -5632,7 +5648,7 @@ async function taRefreshPos(){
   const slTxt=taPx(slv)+(p.st_level!=null?(p.side==='LONG'?' (yeşil çizgi, altında mum kapanışı · çizgiyle yükselir)':' (kırmızı çizgi, üstünde mum kapanışı · çizgiyle iner)'):'');
   const lock=p.trail_active?('aktif · taban '+taPx(p.trail_stop)):'beklemede';
   box.style.display='';
-  box.innerHTML=`<div class="ta-pos"><div class="ta-pos-head"><span class="pill ${p.side==='LONG'?'long':'short'}">${p.side}</span><b>${sym}</b><span class="text-faint">açık deneme pozisyonu</span></div>
+  box.innerHTML=`<div class="ta-pos"><div class="ta-pos-head"><span class="pill ${p.side==='LONG'?'long':'short'}">${p.side}</span><b>${sym}</b><span class="text-faint">${p.manual?'MANUEL açık pozisyon':'açık deneme pozisyonu'}</span></div>
   <div class="ta-pos-flex"><div class="ta-pos-grid">
    <div><span>İşlem tutarı</span><b>${taUsd(notional)}</b></div>
    <div><span>İşlem adedi</span><b>${qty.toLocaleString('en-US',{maximumFractionDigits:4})} ${base}</b></div>
@@ -10360,6 +10376,49 @@ def ta_bot_check(symbol):
     return {'ok': ok, 'why': why, 'sig': sig}
 
 
+def ta_manual_open(tv, side=None):
+    """Yonetici: coinde guncel Supertrend yonunde MANUEL pozisyon. side bos -> yalnizca onizleme (yon + stop cizgisi). side dolu -> istegi kuyruga alir."""
+    import supertrend_signal as _sts
+    import pandas as _pd
+    from state_store import update_state as _upd
+    from datetime import datetime as _dt, timezone as _tz
+    symbol, market = ta_parse_market(tv)
+    if market != 'crypto' or not symbol or len(symbol) > 24 or not all(ch.isalnum() for ch in symbol):
+        return {'ok': False, 'error': 'Manuel açılış yalnızca kripto vadeli coinler için.'}
+    if symbol in (read_state().get('positions') or {}):
+        return {'ok': False, 'error': f'{symbol} için zaten açık pozisyon var.'}
+    df = scanner_st15._klines(symbol)
+    asof = _pd.Timestamp.now(tz='UTC').floor('1h')
+    ind = df[df['close_time'] <= asof].reset_index(drop=True)
+    if len(ind) < 60:
+        return {'ok': False, 'error': 'Yeterli mum verisi yok.'}
+    ind = ind.set_index('close_time')
+    st = _sts.st_calc(ind, _sts.ST_PERIOD, _sts.ST_MULT)
+    line = float(st['supertrend'].iloc[-1]); d = int(st['supertrend_direction'].iloc[-1])
+    price = float(df.iloc[-1]['close'])
+    trend = 'LONG' if d == 1 else 'SHORT'
+    if (trend == 'LONG' and price <= line) or (trend == 'SHORT' and price >= line):
+        return {'ok': False, 'error': 'Fiyat Supertrend çizgisinin yanlış tarafında (çizgi kırılmış olabilir); manuel açılış yapılamaz.'}
+    if not side:
+        return {'ok': True, 'status': 'preview', 'symbol': symbol, 'side': trend, 'price': price, 'stop': line,
+                'stop_pct': abs(price - line) / price * 100}
+    side = str(side).upper()
+    if side != trend:
+        return {'ok': False, 'error': f'Supertrend şu an {trend} yönünde; {side} açılamaz.'}
+    cur = read_state().get('watchlist', {}) or {}
+    if symbol not in cur and len(cur) >= watchlist_max_symbols():
+        return {'ok': False, 'error': 'takip listesi dolu.'}
+
+    def m(s):
+        w = s.setdefault('watchlist', {})
+        e = w.get(symbol) or {'symbol': symbol, 'market': 'crypto', 'added_signal': None, 'added_at': _dt.now(_tz.utc).isoformat()}
+        e['st_manual'] = True; e['note'] = 'Manuel'
+        w[symbol] = e
+        s.setdefault('st_manual_open', {})[symbol] = {'side': side, 'at': _dt.now(_tz.utc).isoformat()}
+    _upd(m)
+    return {'ok': True, 'status': 'queued', 'symbol': symbol, 'side': side}
+
+
 def ta_add_to_bot(tv):
     from state_store import update_state as _upd
     symbol, market = ta_parse_market(tv)
@@ -10803,7 +10862,22 @@ class Handler(BaseHTTPRequestHandler):
             _q=parse_qs(urlparse(self.path).query)
             _sym=ta_parse_market((_q.get('tv') or [''])[0])[0]
             _st=read_state()
-            self._send_json({'in_bot': bool(_sym) and (_sym in (_st.get('watchlist') or {}) or _sym in (_st.get('positions') or {}))})
+            self._send_json({'in_bot': bool(_sym) and (_sym in (_st.get('watchlist') or {}) or _sym in (_st.get('positions') or {})), 'has_position': bool(_sym) and _sym in (_st.get('positions') or {})})
+            return
+        if path=='/api/ta/manual_open':
+            _u=self._current_user()
+            if not _u:
+                self._send_json({'ok': False, 'error': 'Oturum gerekli.'}, status=401); return
+            if not auth.is_admin(_u):
+                self._send_json({'ok': False, 'error': 'Manuel pozisyon yalnızca yönetici içindir.'}, status=403); return
+            if self._rate_limited('ta_manual', limit=20, window_seconds=300):
+                self._send_json({'ok': False, 'error': 'Çok sık istek.'}, status=429); return
+            _q=parse_qs(urlparse(self.path).query)
+            try:
+                _r=ta_manual_open((_q.get('tv') or [''])[0], (_q.get('side') or [''])[0] or None)
+                self._send_json(_r, status=(200 if _r.get('ok') else 400))
+            except Exception as _e:
+                self._send_json({'ok': False, 'error': f'{type(_e).__name__}: {str(_e)[:140]}'}, status=502)
             return
         if path=='/api/ta/add_to_bot':
             if not self._current_user():

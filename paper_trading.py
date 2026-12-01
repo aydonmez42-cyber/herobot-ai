@@ -1414,7 +1414,7 @@ def exit_symbol_position(state, symbol, raw_price, reason, event_time, live_elig
     }
     log_trade(trade)
     print(f"WATCHLIST EXIT  | {side} {symbol} | reason={reason} | price={price:.6f} | net={net:.2f} | equity={state['equity']:.2f}", flush=True)
-    send_message(st_exit_message(trade) if reason in _ST_REASON.values() else exit_message(trade))
+    send_message(st_exit_message(trade, manual=bool(p.get('manual'))) if reason in _ST_REASON.values() else exit_message(trade))
     state['positions'].pop(symbol, None)
     if symbol in (state.get('watchlist') or {}):
         state['watchlist'][symbol]['traded'] = True      # the coin has a closed trade now (idle remove uses this)
@@ -2004,10 +2004,11 @@ def st_entry_message(pos):
     kind = {'LONG': 'Supertrend yukarı kırıldı', 'SHORT': 'Supertrend aşağı kırıldı',
             'RE_LONG': 'Stop sonrası yeniden LONG', 'RE_SHORT': 'Stop sonrası yeniden SHORT',
             'UT_LONG': 'UT Bot BUY (ikinci şans)', 'UT_SHORT': 'UT Bot SELL (ikinci şans)',
-            'CONF_LONG': 'Supertrend kırılımı + UT Bot BUY', 'CONF_SHORT': 'Supertrend kırılımı + UT Bot SELL'}.get(pos.get('st_kind'), 'Supertrend sinyali')
+            'CONF_LONG': 'Supertrend kırılımı + UT Bot BUY', 'CONF_SHORT': 'Supertrend kırılımı + UT Bot SELL',
+            'MANUAL_LONG': 'MANUEL açılış (Supertrend yönünde)', 'MANUAL_SHORT': 'MANUEL açılış (Supertrend yönünde)'}.get(pos.get('st_kind'), 'Supertrend sinyali')
     base = pos['symbol'].replace('USDT', '')
     notional = pos['entry_price'] * pos['qty_eth']
-    return (f"{'🟢' if side == 'LONG' else '🔴'} HEROBOT-AI — YENİ POZİSYON\n\n"
+    return (f"{'🟢' if side == 'LONG' else '🔴'} HEROBOT-AI — YENİ POZİSYON{' (MANUEL)' if pos.get('manual') else ''}\n\n"
             f"{side} {pos['symbol']}\n"
             f"İşlem tutarı: {_usdt(notional)}\n"
             f"Adet: {pos['qty_eth']:.4f} {base}\n"
@@ -2020,7 +2021,7 @@ def st_entry_message(pos):
             f"Sinyal: {kind} · {_tr_time(pos['signal_time'])} (TR)" + TG_DISCLAIMER)
 
 
-def st_exit_message(trade):
+def st_exit_message(trade, manual=False):
     side = trade['side']
     base = trade['symbol'].replace('USDT', '')
     qty = float(trade['qty_eth'])
@@ -2033,7 +2034,7 @@ def st_exit_message(trade):
     except Exception:
         dur = '-'
     sign = '+' if net >= 0 else '-'
-    return (f"{'✅' if net >= 0 else '🛑'} HEROBOT-AI — POZİSYON KAPANDI\n\n"
+    return (f"{'✅' if net >= 0 else '🛑'} HEROBOT-AI — POZİSYON KAPANDI{' (MANUEL)' if manual else ''}\n\n"
             f"{side} {trade['symbol']}\n"
             f"İşlem tutarı: {_usdt(notional)} · Adet: {qty:.4f} {base}\n"
             f"Giriş: {_fmt_px(trade['entry_price'])} → Çıkış: {_fmt_px(trade['exit_price'])} USDT\n"
@@ -2092,7 +2093,7 @@ def st_extra_gate(state, symbol, sig, price):
     return True, 'OK'
 
 
-def st_open_position(state, symbol, sig, price_raw, atr_val, now):
+def st_open_position(state, symbol, sig, price_raw, atr_val, now, manual=False):
     side = sig['side']
     sign = 1.0 if side == 'LONG' else -1.0
     px = exec_price(price_raw, 'BUY' if side == 'LONG' else 'SELL')
@@ -2117,22 +2118,28 @@ def st_open_position(state, symbol, sig, price_raw, atr_val, now):
         'st_intrabar': bool(sig.get('intrabar')), 'st_confirmed': not sig.get('intrabar'),
         'emergency_stop': (px * (1 - sign * sts.EMERGENCY_STOP_PCT / 100.0)) if sts.EMERGENCY_STOP_PCT > 0 else None,
     }
+    if manual:
+        pos['manual'] = True                                   # elle acilan pozisyon: stop/kilit/acil stop ayni kurallarla yonetilir, canli hesaplara YANSIMAZ
     state.setdefault('positions', {})[symbol] = pos
     state.setdefault('watchlist', {})[symbol] = {
         'symbol': symbol, 'market': 'crypto', 'added_at': now.isoformat(), 'added_signal': side,
-        'note': f'Supertrend {iv_label(CRYPTO_INTERVAL)}', 'st_auto': True}
+        'note': 'Manuel' if manual else f'Supertrend {iv_label(CRYPTO_INTERVAL)}', 'st_auto': not manual, 'st_manual': bool(manual)}
     state['equity'] -= pos['entry_fee']
     state.setdefault('watchlist_signals', {})[symbol] = {'price': px, 'final': side, 'updated_at': now.isoformat()}
     (state.get('st_rewatch') or {}).pop(symbol, None)
-    if sig.get('conf'):                                                                  # birlesik giris: hem Supertrend donusu hem UT sinyali tuketilir
+    if manual:
+        pass                                                                             # elle acilista tuketilecek sinyal yok
+    elif sig.get('conf'):                                                                  # birlesik giris: hem Supertrend donusu hem UT sinyali tuketilir
         state.setdefault('st_traded', {})[symbol] = pd.Timestamp(sig['st_time']).isoformat()
         state.setdefault('ut_traded', {})[symbol] = pd.Timestamp(sig['ut_time']).isoformat()
     else:
         state.setdefault('ut_traded' if sig.get('ut') else 'st_traded', {})[symbol] = pos['signal_time']      # UT ikinci sans girisi Supertrend sinyalinin kaydini ezmez
     save_state(state)
     send_message(st_entry_message(pos))
-    print(f"ST ENTRY | {side} {symbol} | {sig.get('kind')}{' (mum-ici)' if sig.get('intrabar') else ''} | price={px:.6f} | seviye={level} | TP={pos['tp']:.6f} | "
+    print(f"ST {'MANUEL ACILIS' if manual else 'ENTRY'} | {side} {symbol} | {sig.get('kind')}{' (mum-ici)' if sig.get('intrabar') else ''} | price={px:.6f} | seviye={level} | TP={pos['tp']:.6f} | "
           f"acil stop={('%.6f' % pos['emergency_stop']) if pos.get('emergency_stop') else 'kapali'}", flush=True)
+    if manual:
+        return pos
     try:
         live_trading.on_entry_signal(symbol, side, px, source='watchlist', stop_level=level,
                                      guard_ctx=live_guard_ctx(state, {'close': sig['signal_close'], 'atr': atr_val}, px))
@@ -2310,8 +2317,58 @@ def _st_try_open_manual(state, symbol, now, sig=None):
     return True
 
 
+def st_open_manual(state, symbol, side, now):
+    """Yonetici elle pozisyon acar: sinyal / giris filtresi ARANMAZ. Stop = guncel Supertrend cizgisi, acil stop, kar kilidi (basamak + ATR) ve
+    boyut (risk tavani) normal kurallarla otomatik uygulanir. Yon, guncel Supertrend trendiyle ayni olmali (stop cizgisi dogru tarafta kalsin).
+    Canli kullanicilara YANSIMAZ. (ok, mesaj) doner."""
+    if side not in ('LONG', 'SHORT'):
+        return False, 'gecersiz yon'
+    if symbol in (state.get('positions') or {}):
+        return False, 'bu coinde zaten acik pozisyon var'
+    if len(state.get('positions') or {}) >= ST_MAX_OPEN:
+        return False, f'acik pozisyon siniri ({ST_MAX_OPEN})'
+    df = fetch_cached(symbol, 'USD_M', CRYPTO_INTERVAL, 300)
+    price = float(df.iloc[-1]['close'])
+    ind = df.iloc[:-1].copy().set_index('close_time')
+    if len(ind) < 60:
+        return False, 'yeterli mum verisi yok'
+    st = sts.st_calc(ind, sts.ST_PERIOD, sts.ST_MULT)
+    line = float(st['supertrend'].iloc[-1])
+    d = int(st['supertrend_direction'].iloc[-1])
+    if line != line:
+        return False, 'Supertrend cizgisi hesaplanamadi'
+    trend = 'LONG' if d == 1 else 'SHORT'
+    if trend != side:
+        return False, (f"Supertrend su an {'yukari (LONG)' if trend == 'LONG' else 'asagi (SHORT)'} yonunde; {side} icin stop cizgisi fiyatin yanlis tarafinda kalir. "
+                       f"Manuel pozisyon yalnizca Supertrend yonunde acilabilir")
+    if (side == 'LONG' and price <= line) or (side == 'SHORT' and price >= line):
+        return False, 'fiyat Supertrend cizgisinin yanlis tarafinda (cizgi kirilmis olabilir)'
+    sig = {'side': side, 'kind': f'MANUAL_{side}', 'level': line, 'st': line, 'signal_time': now, 'signal_close': price,
+           'intrabar': False, 'conf': False, 'ut': False}
+    before = len(state.get('positions') or {})
+    st_open_position(state, symbol, sig, price, None, now, manual=True)
+    if len(state.get('positions') or {}) <= before:
+        return False, 'pozisyon boyutu/maruziyet siniri nedeniyle acilamadi'
+    return True, 'ok'
+
+
 def st_manual_requests(state, now):
-    """Dashboard'dan gelen 'hemen ac' istekleri (Robota Ekle sirasinda gecerli sinyal varsa)."""
+    """Dashboard'dan gelen 'hemen ac' istekleri (Robota Ekle sirasinda gecerli sinyal varsa) ve yoneticinin MANUEL acilis istekleri."""
+    mreqs = state.get('st_manual_open') or {}
+    if mreqs:
+        for symbol, req in list(mreqs.items()):
+            try:
+                ok, why = st_open_manual(state, symbol, str((req or {}).get('side') or '').upper(), now)
+                if not ok:
+                    print(f'ST MANUEL ACILIS | {symbol} acilamadi: {why}', flush=True)
+                    send_message(f'⚠️ Manuel pozisyon açılamadı: {symbol}\n{why}')
+            except Exception as e:
+                if type(e).__name__ == 'BinanceCooldown':
+                    break
+                print(f'ST MANUEL ACILIS | ERROR | {symbol} | {type(e).__name__}: {e}', flush=True)
+            mreqs.pop(symbol, None)
+        state['st_manual_open'] = mreqs
+        save_state(state)
     reqs = state.get('st_open_req') or {}
     if not reqs:
         return
@@ -2393,7 +2450,7 @@ def st_regime_flip_check(state, now):
         p = state['positions'].get(s)
         if not p:
             return
-        exit_symbol_position(state, s, price, _ST_REASON[raw], now, live_eligible=True)
+        exit_symbol_position(state, s, price, _ST_REASON[raw], now, live_eligible=not p.get('manual'))
         if ((state.get('watchlist') or {}).get(s) or {}).get('st_auto'):
             for k in ('watchlist', 'watchlist_signals'):
                 (state.get(k) or {}).pop(s, None)
@@ -2461,7 +2518,7 @@ def st_manage_positions(state, now):
                         _note += ' · çıkış kilit seviyesinden hesaplandı'
                     _EXIT_NOTES[symbol] = _note
                     print(f'ST LOCK EXIT | {symbol} | {_note}', flush=True)
-                exit_symbol_position(state, symbol, exit_raw, _ST_REASON[raw], now, live_eligible=True)
+                exit_symbol_position(state, symbol, exit_raw, _ST_REASON[raw], now, live_eligible=not (state['positions'].get(symbol) or {}).get('manual'))
                 if raw == 'ST_STOP':
                     state.setdefault('st_rewatch', {})[symbol] = {'side': p['side'], 'since': now.isoformat()}
                 if ((state.get('watchlist') or {}).get(symbol) or {}).get('st_auto'):
