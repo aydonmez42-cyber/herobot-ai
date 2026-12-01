@@ -141,14 +141,14 @@ def _build_messages(day, buys, scanned, failed, test_note=''):
     foot = f'\n🔎 {scanned - failed} hisse tarandı'
     if failed:
         foot += f' · ⚠️ {failed} hisse için veri alınamadı'
-    foot += '\nSinyal: günlük mumda Supertrend çizgisi yukarı kırıldı ve çizginin üzerinde kapandı. Yatırım tavsiyesi değildir.'
+    foot += '\nSinyal: günlük mumda Supertrend yukarı kırıldı ve destek seviyesinin üzerinde kapandı. Yatırım tavsiyesi değildir.'
     if not buys:
         return [head + '\nBugün yeni alım sinyali veren hisse yok.' + foot]
     buys = sorted(buys, key=lambda r: r['dist_pct'])        # cizgiye en yakin (en az uzamis) once
     lines = []
     for i, r in enumerate(buys, 1):
-        lines.append(f'{i}. {r["symbol"]} · ₺{_fmt_price(r["price"])} ({_fmt_pct(r["change_pct"])}) · çizgi ₺{_fmt_price(r["st"])} · çizgiye uzaklık {_fmt_pct(r["dist_pct"], sign=False)}')
-    title = f'\n🟢 Alım sinyali: {len(buys)} hisse (çizgiye yakın olan önce)\n'
+        lines.append(f'{i}. {r["symbol"]} · ₺{_fmt_price(r["price"])} ({_fmt_pct(r["change_pct"])}) · destek seviyesi ₺{_fmt_price(r["st"])} · desteğe uzaklık {_fmt_pct(r["dist_pct"], sign=False)}')
+    title = f'\n🟢 Alım sinyali: {len(buys)} hisse (desteğe yakın olan önce)\n'
     msgs, cur = [], head + title
     for ln in lines:
         if len(cur) + len(ln) + 1 > MSG_LIMIT:
