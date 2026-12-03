@@ -10394,8 +10394,7 @@ def ta_manual_open(tv, side=None):
     if symbol in (read_state().get('positions') or {}):
         return {'ok': False, 'error': f'{symbol} için zaten açık pozisyon var.'}
     df = scanner_st15._klines(symbol)
-    asof = _pd.Timestamp.now(tz='UTC').floor('1h')
-    ind = df[df['close_time'] <= asof].reset_index(drop=True)
+    ind = df[df['close_time'] <= _pd.Timestamp.now(tz='UTC')].reset_index(drop=True)      # robotun kullandigi gibi SON kapanmis 15 dk mum
     if len(ind) < 60:
         return {'ok': False, 'error': 'Yeterli mum verisi yok.'}
     ind = ind.set_index('close_time')
