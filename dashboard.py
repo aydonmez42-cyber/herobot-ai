@@ -8173,8 +8173,8 @@ CLOSED_TRADES_HTML = r'''<!doctype html>
   <div id="ctInfo" class="text-faint" style="font-size:12px;padding:0 2px 10px;line-height:1.5"></div>
   <div class="table-scroll">
     <table class="datatable">
-      <thead><tr><th data-i18n="history.headerDate">Date</th><th data-i18n="history.headerDirection">Direction</th><th data-i18n="watchlist.headerSymbol">Symbol</th><th class="num" data-i18n="pos.entry">Entry</th><th class="num" data-i18n="history.headerExit">Exit</th><th class="num" data-i18n="history.headerPnl">P&amp;L</th><th data-i18n="history.headerReason">Reason</th></tr></thead>
-      <tbody id="history"><tr><td colspan="7" class="empty" data-i18n="panel.loading">Loading…</td></tr></tbody>
+      <thead><tr><th data-i18n="history.headerDate">Date</th><th data-i18n="history.headerDirection">Direction</th><th data-i18n="watchlist.headerSymbol">Symbol</th><th class="num" data-i18n="pos.entry">Entry</th><th class="num" data-i18n="history.headerExit">Exit</th><th class="num">Tutar ($)</th><th class="num" data-i18n="history.headerPnl">P&amp;L</th><th class="num">K/Z %</th><th data-i18n="history.headerReason">Reason</th></tr></thead>
+      <tbody id="history"><tr><td colspan="9" class="empty" data-i18n="panel.loading">Loading…</td></tr></tbody>
     </table>
   </div>
   <div id="ctPager" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;padding:12px 0 2px"></div>
@@ -8223,10 +8223,16 @@ function taLink(sym){
   return '<a href="/analysis?tv='+encodeURIComponent("BINANCE:"+sym+".P")+'&iv=15" style="color:var(--accent);text-decoration:none" title="Teknik analiz"><b>'+sym+'</b> \u2197</a>';
 }
 let historyCache=null;
+function ctSizeCells(tr){
+  const q=Number(tr.qty_eth), ep=Number(tr.entry_price), pnl=Number(tr.net_pnl), n=q*ep;
+  const sz=(isFinite(n)&&n>0)?'$'+n.toLocaleString('en-US',{maximumFractionDigits:0}):'—';
+  const pc=(isFinite(n)&&n>0&&isFinite(pnl))?(pnl/n*100):null;
+  return '<td class="num">'+sz+'</td><td class="num '+cls(pnl)+'"><b>'+money(pnl)+'</b></td><td class="num '+(pc==null?'':cls(pnl))+'">'+(pc==null?'—':(pc>0?'+':'')+pc.toFixed(2)+'%')+'</td>';
+}
 function renderHistory(d){
   historyCache=d;
   try{ ctRenderChrome(d); }catch(e){}
-  document.getElementById('history').innerHTML=(d.history||[]).map(tr=>`<tr><td>${tr.exit_time||'—'}</td><td><span class="pill ${String(tr.side).toLowerCase()}">${tr.side}</span></td><td>${taLink(tr.symbol)}</td><td class="num">${num(tr.entry_price)}</td><td class="num">${num(tr.exit_price)}</td><td class="num ${cls(tr.net_pnl)}"><b>${money(tr.net_pnl)}</b></td><td class="wrap-cell">${tr.reason||''}</td></tr>`).join('') || `<tr><td colspan="7" class="empty">${t('history.noClosedTrades')}</td></tr>`;
+  document.getElementById('history').innerHTML=(d.history||[]).map(tr=>`<tr><td>${tr.exit_time||'—'}</td><td><span class="pill ${String(tr.side).toLowerCase()}">${tr.side}</span></td><td>${taLink(tr.symbol)}</td><td class="num">${num(tr.entry_price)}</td><td class="num">${num(tr.exit_price)}</td>${ctSizeCells(tr)}<td class="wrap-cell">${tr.reason||''}</td></tr>`).join('') || `<tr><td colspan="9" class="empty">${t('history.noClosedTrades')}</td></tr>`;
 }
 function renderClosedSummary(d){
   const st=(d && d.stats) || {};
