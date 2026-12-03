@@ -7479,7 +7479,7 @@ _TRADES_STYLE_EXTRA = r'''
   table.wl-table{width:100%;table-layout:auto}
   table.wl-table th,table.wl-table td{padding:7px 4px;font-size:11.5px;white-space:normal;word-break:break-word}
   table.wl-table th:nth-child(2),table.wl-table td:nth-child(2),
-  table.wl-table th:nth-child(6),table.wl-table td:nth-child(6){display:none}
+  table.wl-table th:nth-child(9),table.wl-table td:nth-child(9){display:none}
   table.wl-table td:last-child .btn{padding:4px 6px;font-size:11px;margin:0 2px 2px 0}
 }
 </style>
@@ -7543,8 +7543,8 @@ TRADES_HTML = r'''<!doctype html>
   <div class="wl-summary" id="wlSummary"></div>
   <div class="table-scroll">
     <table class="datatable wl-table">
-      <thead><tr><th data-i18n="watchlist.headerSymbol">Symbol</th><th data-i18n="watchlist.headerMarket">Market</th><th data-i18n="watchlist.headerDirection">Direction / Signal</th><th class="num" data-i18n="watchlist.headerPrice">Price</th><th class="num" data-i18n="watchlist.headerUnrealizedPnl">Unrealized P&amp;L</th><th data-i18n="watchlist.headerAdded">Added</th><th></th></tr></thead>
-      <tbody id="watchlistRows"><tr><td colspan="7" class="empty" data-i18n="watchlist.loading">Loading…</td></tr></tbody>
+      <thead><tr><th data-i18n="watchlist.headerSymbol">Symbol</th><th data-i18n="watchlist.headerMarket">Market</th><th data-i18n="watchlist.headerDirection">Direction / Signal</th><th class="num" data-i18n="watchlist.headerPrice">Price</th><th class="num">Giriş</th><th class="num">Adet</th><th class="num">Tutar</th><th class="num" data-i18n="watchlist.headerUnrealizedPnl">Unrealized P&amp;L</th><th data-i18n="watchlist.headerAdded">Added</th><th></th></tr></thead>
+      <tbody id="watchlistRows"><tr><td colspan="10" class="empty" data-i18n="watchlist.loading">Loading…</td></tr></tbody>
     </table>
   </div>
   <div class="footnote"><span data-i18n="watchlist.footnotePrefix">Click a row to view that symbol's position and signal detail below. Crypto symbols open an independent paper position using the same strategy (size: risk-based on stop distance and balance; fixed size if used: $</span><span id="wlUsd">—</span><span data-i18n="watchlist.footnoteSuffix"> notional). Borsa Istanbul symbols are signal-only; no real/paper order is placed.</span></div>
@@ -7631,12 +7631,6 @@ function renderWatchlistTable(){
     if(p){
       sideCell=`<span class="pill ${p.side.toLowerCase()}">${p.side}</span>`;
       pnlCell=`<span class="${cls(p.unrealized_pnl)}">${money(p.unrealized_pnl)}</span>`;
-      { const q=Number(p.qty_eth), ep=Number(p.entry_price), nt=q*ep, pc=nt>0?Number(p.unrealized_pnl)/nt*100:null;
-        if(isFinite(q)&&isFinite(ep)&&nt>0){
-          const tr0=(currentLang==='tr');
-          pnlCell+=(pc!=null&&isFinite(pc)?` <span class="${cls(p.unrealized_pnl)}" style="font-size:11px">(${pc>0?'+':''}${pc.toFixed(2)}%)</span>`:'')
-            +`<div class="text-faint" style="font-size:11px;line-height:1.4;margin-top:2px">${tr0?'Giriş':'Entry'} ${pxf(ep)} · ${q.toLocaleString('en-US',{maximumFractionDigits:4})} ${tr0?'adet':'qty'} · $${nt.toLocaleString('en-US',{maximumFractionDigits:0})}${p.manual?(tr0?' · MANUEL':' · MANUAL'):''}</div>`;
-        } } 
     } else {
       sideCell=sigPill(x.current_signal||'NO SIGNAL');
       pnlCell=x.market==='bist'?'<span class="text-faint">'+t('watchlist.watched')+'</span>':'<span class="text-faint">'+t('watchlist.noPosition')+'</span>';
@@ -7652,12 +7646,18 @@ function renderWatchlistTable(){
         return d.toLocaleString([],{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}); }
       catch(e){ return raw.replace('T',' ').slice(0,16); } })();
     const marketLabel=x.market==='bist'?t('market.bist'):x.market==='us_stock'?t('market.usStock'):t('market.binance');
+    const _q=p?Number(p.qty_eth):NaN, _ep=p?Number(p.entry_price):NaN, _nt=_q*_ep, _ok=p&&isFinite(_nt)&&_nt>0;
+    const _pc=_ok?Number(p.unrealized_pnl)/_nt*100:null;
+    const posCells=_ok
+      ? `<td class="num">${pxf(_ep)}</td><td class="num">${_q.toLocaleString('en-US',{maximumFractionDigits:4})}</td><td class="num">$${_nt.toLocaleString('en-US',{maximumFractionDigits:0})}</td>`
+      : '<td class="num text-faint">—</td><td class="num text-faint">—</td><td class="num text-faint">—</td>';
+    if(_ok&&_pc!=null&&isFinite(_pc)) pnlCell+=` <span class="${cls(p.unrealized_pnl)}" style="font-size:11px">(${_pc>0?'+':''}${_pc.toFixed(2)}%)</span>`;
     const liveBtn=(p&&x.market==='crypto')?liveJoinBtn(x.symbol,p):'';
     const closeBtn=(p&&isAdmin)?`<button class="btn btn-danger" id="closeBtn_${x.symbol}" onclick="event.stopPropagation();closePosition('${x.symbol}',false)">${t('watchlist.closeBtn')}</button> `:'';
-    return `<tr class="row-clickable" onclick="goToSymbol('${x.symbol}')"><td><b>${x.symbol}</b></td><td>${marketLabel}</td><td>${sideCell}</td><td class="num">${pxf(p?p.current_price:x.current_price)}</td><td class="num">${pnlCell}</td><td class="text-faint">${added}</td><td>${liveBtn}${closeBtn}<button class="btn" onclick="event.stopPropagation();removeFromWatchlist('${x.symbol}')">${t('watchlist.removeBtn')}</button></td></tr>`;
+    return `<tr class="row-clickable" onclick="goToSymbol('${x.symbol}')"><td><b>${x.symbol}</b></td><td>${marketLabel}</td><td>${sideCell}</td><td class="num">${pxf(p?p.current_price:x.current_price)}</td>${posCells}<td class="num">${pnlCell}</td><td class="text-faint">${added}</td><td>${liveBtn}${closeBtn}<button class="btn" onclick="event.stopPropagation();removeFromWatchlist('${x.symbol}')">${t('watchlist.removeBtn')}</button></td></tr>`;
   }).join('');
 
-  document.getElementById('watchlistRows').innerHTML=rowsHtml||'<tr><td colspan="7" class="watchlist-empty">'+t('watchlist.empty')+'</td></tr>';
+  document.getElementById('watchlistRows').innerHTML=rowsHtml||'<tr><td colspan="10" class="watchlist-empty">'+t('watchlist.empty')+'</td></tr>';
 }
 
 const LIVE_JOIN_TEXT={
