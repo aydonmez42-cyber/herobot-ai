@@ -7631,6 +7631,12 @@ function renderWatchlistTable(){
     if(p){
       sideCell=`<span class="pill ${p.side.toLowerCase()}">${p.side}</span>`;
       pnlCell=`<span class="${cls(p.unrealized_pnl)}">${money(p.unrealized_pnl)}</span>`;
+      { const q=Number(p.qty_eth), ep=Number(p.entry_price), nt=q*ep, pc=nt>0?Number(p.unrealized_pnl)/nt*100:null;
+        if(isFinite(q)&&isFinite(ep)&&nt>0){
+          const tr0=(currentLang==='tr');
+          pnlCell+=(pc!=null&&isFinite(pc)?` <span class="${cls(p.unrealized_pnl)}" style="font-size:11px">(${pc>0?'+':''}${pc.toFixed(2)}%)</span>`:'')
+            +`<div class="text-faint" style="font-size:11px;line-height:1.4;margin-top:2px">${tr0?'Giriş':'Entry'} ${pxf(ep)} · ${q.toLocaleString('en-US',{maximumFractionDigits:4})} ${tr0?'adet':'qty'} · $${nt.toLocaleString('en-US',{maximumFractionDigits:0})}${p.manual?(tr0?' · MANUEL':' · MANUAL'):''}</div>`;
+        } } 
     } else {
       sideCell=sigPill(x.current_signal||'NO SIGNAL');
       pnlCell=x.market==='bist'?'<span class="text-faint">'+t('watchlist.watched')+'</span>':'<span class="text-faint">'+t('watchlist.noPosition')+'</span>';
