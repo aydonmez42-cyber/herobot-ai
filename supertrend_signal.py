@@ -164,11 +164,11 @@ PULLBACK_ENTRY = os.environ.get("ST_PULLBACK_ENTRY", "1").strip().lower() not in
 PULLBACK_BAND_PCT = float(os.environ.get("ST_PULLBACK_BAND_PCT", "1"))        # kirilan cizgi seviyesine en fazla bu kadar uzaklikta (cizginin dogru tarafinda)
 PULLBACK_BOUNCE = os.environ.get("ST_PULLBACK_BOUNCE", "1").strip().lower() not in ("0", "false", "off", "no")   # son kapanmis mum da lehe yonde kapanmis olmali
 LATE_ENTRY_MAX_MOVE_PCT = float(os.environ.get("ST_LATE_ENTRY_MAX_MOVE_PCT", "1"))  # sinyal kapanisindan beri en fazla bu kadar kosmus fiyata girilmez
-EMERGENCY_STOP_PCT = float(os.environ.get("ST_EMERGENCY_STOP_PCT", "15"))             # felaket freni: giristen % bu kadar ters hareket (0 = kapali). Normal stop = Supertrend mum kapanisi
+EMERGENCY_STOP_PCT = float(os.environ.get("ST_EMERGENCY_STOP_PCT", "10"))             # felaket freni: giristen % bu kadar ters hareket (0 = kapali). Normal stop = Supertrend mum kapanisi
 # Islem acilmayacak semboller (altin/gumus tokenlari: fiyat neredeyse hic oynamaz, sinyal anlamsiz)
 EXCLUDE_SYMBOLS = {x.strip().upper() for x in os.environ.get("ST_EXCLUDE_SYMBOLS", "PAXGUSDT,XAUTUSDT,XAUUSDT,XAGUSDT").split(",") if x.strip()}
 # Girişte Supertrend stopu fiyattan bu % den uzaksa islem acilmaz (cok oynak coin; acil stop yok -> kayip siniri). 0 = kapali
-MAX_STOP_DIST_PCT = float(os.environ.get("ST_MAX_STOP_DIST_PCT", "15"))   # giriste Supertrend stopu fiyattan bu %'den uzaksa girilmez (STOP_TOO_FAR). Acil stop %15 oldugu icin bunun ustu anlamsiz. 0 = kapali
+MAX_STOP_DIST_PCT = float(os.environ.get("ST_MAX_STOP_DIST_PCT", "10"))   # giriste Supertrend stopu fiyattan bu %'den uzaksa girilmez (STOP_TOO_FAR). Acil stop %10 oldugu icin bunun ustu anlamsiz. 0 = kapali
 MAX_ATR_PCT = float(os.environ.get("ST_MAX_ATR_PCT", "3.5"))               # ATR(14)/fiyat % bu degerden buyukse girilmez (ATR_TOO_HIGH): asiri oynak coin. 0 = kapali
 MAX_RISK_USD = float(os.environ.get("ST_MAX_RISK_USD", "60"))              # tek islemde stop olursa kaybedilecek tutar bunu asmayacak sekilde nominal kucultulur. 0 = kapali
 
