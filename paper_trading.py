@@ -274,7 +274,7 @@ CRYPTO_INTERVAL = (os.environ.get('ST_INTERVAL', '15m').strip() or '15m')    # g
 BTC_REGIME_INTERVAL = (os.environ.get('BTC_REGIME_INTERVAL', '1h').strip() or '1h')   # yalnizca BTC yonu (rejim + yon degisimi korumasi) bu mumla izlenir
 _IV_FLOOR = {'15m': '15min', '30m': '30min', '1h': '1h', '2h': '2h', '4h': '4h'}
 CRYPTO_ENTRY_MIN_SCORE = int(getattr(cfg, 'CRYPTO_ENTRY_MIN_SCORE', 0) or 0)
-SCAN_EVERY_MIN = max(1, int(_env_float('SCANNER_EVERY_MIN', 60)))      # saat basi, kapanmis mumlar
+SCAN_EVERY_MIN = max(1, int(_env_float('SCANNER_EVERY_MIN', 15)))      # her 15 dk, kapanmis mumlar
 BTC_ST_LOCK_INTERVAL = os.environ.get('BTC_ST_LOCK_INTERVAL', CRYPTO_INTERVAL).strip() or CRYPTO_INTERVAL
 TREND_SL_INTERVAL = '1h'
 _IV_LABEL = {'1m': '1dk', '3m': '3dk', '5m': '5dk', '15m': '15dk', '30m': '30dk', '1h': '1s', '2h': '2s', '4h': '4s', '1d': '1g'}
@@ -2638,7 +2638,7 @@ def main():
     print('TEST32 PAPER TRADING | REAL MARKET DATA | NO REAL ORDERS', flush=True)
     print('VERSION | paper_trading 2026-11-17 st-only r21 | entry-quality + pullback-entry + entry-context-log | 1h-mode + hourly-scan + short-intrabar + btc-st-1h | 24h-min + btc-st-lock + wait-signal-drop + pump-filter + time-stop + idle-remove + auto-add + stop-remove + entry-wait + trend-sl + m15-exit', flush=True)
     _ib_txt = "açık" if sts.SHORT_INTRABAR else "kapalı"
-    print(f'TIMEFRAME | kripto mum={CRYPTO_INTERVAL} | BTC yönü={BTC_REGIME_INTERVAL} | tarama her {SCAN_EVERY_MIN} dk (saat başı, kapanmış mum) | LONG mum kapanışında, SHORT mum-içi={_ib_txt} | giriş puanı >= {CRYPTO_ENTRY_MIN_SCORE}/8 | BTC ST kilidi={BTC_ST_LOCK_INTERVAL} | trend stop={TREND_SL_INTERVAL}', flush=True)
+    print(f'TIMEFRAME | kripto mum={CRYPTO_INTERVAL} | BTC yönü={BTC_REGIME_INTERVAL} | tarama her {SCAN_EVERY_MIN} dk (kapanmış mum) | LONG mum kapanışında, SHORT mum-içi={_ib_txt} | giriş puanı >= {CRYPTO_ENTRY_MIN_SCORE}/8 | BTC ST kilidi={BTC_ST_LOCK_INTERVAL} | trend stop={TREND_SL_INTERVAL}', flush=True)
     print(f'ENTRY GUARDS | BTC_LOCK={BTC_LOCK_MODE} (1h>={BTC_LOCK_1H_DROP_PCT}% / 4h>={BTC_LOCK_4H_DROP_PCT}% drop, release>-{BTC_LOCK_RELEASE_PCT}% after {BTC_LOCK_MIN_HOURS}h) | '
           f'LOSS_BRAKE={LOSS_BRAKE_MODE} ({LOSS_BRAKE_STOP_COUNT} stops/{LOSS_BRAKE_WINDOW_MIN:.0f}min -> pause {LOSS_BRAKE_PAUSE_HOURS:g}h)', flush=True)
     print(f'ENTRY GUARDS | DIRECTION_LIMIT={DIRECTION_LIMIT_MODE} (max {MAX_SAME_DIRECTION}) | LATE_ENTRY={LATE_ENTRY_MODE} (chase>{LATE_ENTRY_CHASE_ATR} / adverse>{LATE_ENTRY_ADVERSE_ATR} ATR) | '

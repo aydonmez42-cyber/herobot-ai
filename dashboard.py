@@ -555,7 +555,7 @@ TANITIM_HTML = r'''<!doctype html>
           <li><b style="color:#E9EDF0">BIST (Borsa İstanbul):</b> BIST 30, BIST 100 ve BIST Tümü evreni, günlük mumlarla Supertrend taraması (manuel).</li>
           <li><b style="color:#E9EDF0">ABD Hisseleri:</b> Dow Jones, Nasdaq 100 ve S&P 500 evreni, günlük mumlarla Supertrend taraması (manuel).</li>
         </ul>
-        <p style="margin:0 0 10px 0">Kripto tarafında sistem her saat başı güncel kapanmış mumları tarar ve yeni sinyalleri hem LONG hem SHORT yönünde değerlendirir. BIST ve ABD taramaları ise kullanıcının tek bir tuşla başlattığı günlük taramalardır.</p>
+        <p style="margin:0 0 10px 0">Kripto tarafında sistem her 15 dakikada bir güncel kapanmış mumları tarar ve yeni sinyalleri hem LONG hem SHORT yönünde değerlendirir. BIST ve ABD taramaları ise kullanıcının tek bir tuşla başlattığı günlük taramalardır.</p>
       </div>
       <div>
         <h3 class="disp" style="margin:0 0 10px 0;font-size:19px;font-weight:700;color:#E9EDF0">3. Stratejinin Kalbi: Tek Kurallı, Net Bir Supertrend Çerçevesi</h3>
@@ -1352,7 +1352,7 @@ const translations = {
   "faq.q5": "Which markets are traded?",
   "faq.a5": "Binance Futures (crypto perpetuals), Borsa Istanbul (BIST 30, BIST 100, all BIST) and Wall Street (Dow Jones, Nasdaq 100, S&P 500) — all scanned from a single panel; both LONG and SHORT signals are evaluated.",
   "faq.q6": "How often are signals generated?",
-  "faq.a6": "For crypto, the system automatically scans the 100 most liquid contracts every hour; signals come only from closed candles, never from instantaneous price noise. BIST and Wall Street scans use daily candles and are started manually from the scan screen.",
+  "faq.a6": "For crypto, the system automatically scans the 100 most liquid contracts every 15 minutes; signals come only from closed candles, never from instantaneous price noise. BIST and Wall Street scans use daily candles and are started manually from the scan screen.",
   "faq.q7": "How do I turn on Telegram notifications?",
   "faq.a7": "Just get a link code from the “Telegram Connection” section on the panel and start the bot on Telegram — open/close and daily summary notifications arrive automatically.",
   "faq.q8": "What should I do if I need to urgently close an open position?",
@@ -1397,7 +1397,7 @@ const translations = {
   "scanner.tabCrypto": "Binance Futures",
   "scanner.tabBist": "Borsa Istanbul",
   "scanner.tabUs": "Wall Street",
-  "scanner.note": "USDT-M perpetual · 1h closed candle · hourly scan · for signal purposes only, no real orders",
+  "scanner.note": "USDT-M perpetual · 15m closed candle · scan every 15 minutes · for signal purposes only, no real orders",
   "scanner.coinSearchPlaceholder": "Search coin (e.g. BTC)",
   "scanner.stockSearchPlaceholderBist": "Search stock (e.g. THYAO)",
   "scanner.stockSearchPlaceholderUs": "Search stock (e.g. AAPL)",
@@ -1647,7 +1647,7 @@ const translations = {
   "faq.q5": "Hangi piyasalarda işlem yapılıyor?",
   "faq.a5": "Binance Futures (kripto vadeli işlemler), Borsa İstanbul (BIST 30, BIST 100, BIST Tümü) ve Wall Street (Dow Jones, Nasdaq 100, S&P 500) — hepsi tek panelden taranır; LONG ve SHORT yönlü sinyaller değerlendirilir.",
   "faq.q6": "Sinyaller ne sıklıkta üretiliyor?",
-  "faq.a6": "Kripto tarafında sistem her saat başı en likit 100 kontratı otomatik tarar; sinyaller yalnızca kapanmış mumlardan üretilir, anlık fiyat gürültüsüne güvenilmez. BIST ve Wall Street taramaları günlük mumlarla çalışır ve tarama ekranından manuel başlatılır.",
+  "faq.a6": "Kripto tarafında sistem her 15 dakikada bir en likit 100 kontratı otomatik tarar; sinyaller yalnızca kapanmış mumlardan üretilir, anlık fiyat gürültüsüne güvenilmez. BIST ve Wall Street taramaları günlük mumlarla çalışır ve tarama ekranından manuel başlatılır.",
   "faq.q7": "Telegram bildirimlerini nasıl açarım?",
   "faq.a7": "Panelde “Telegram Bağlantısı” bölümünden bir bağlantı kodu alıp Telegram'da botu başlatmanız yeterli — açılış/kapanış ve günlük özet bildirimleri otomatik gelir.",
   "faq.q8": "Açık bir pozisyonu acil kapatmam gerekirse ne yapmalıyım?",
@@ -1692,7 +1692,7 @@ const translations = {
   "scanner.tabCrypto": "Binance Futures",
   "scanner.tabBist": "Borsa İstanbul",
   "scanner.tabUs": "Wall Street",
-  "scanner.note": "USDT-M perpetual · 1s kapalı mum · saat başı tarama · sinyal amaçlı, gerçek emir yok",
+  "scanner.note": "USDT-M perpetual · 15 dk kapalı mum · 15 dk'da bir tarama · sinyal amaçlı, gerçek emir yok",
   "scanner.coinSearchPlaceholder": "Coin ara (örn. BTC)",
   "scanner.stockSearchPlaceholderBist": "Hisse ara (örn. THYAO)",
   "scanner.stockSearchPlaceholderUs": "Hisse ara (örn. AAPL)",
@@ -3768,7 +3768,7 @@ SCANNER_HTML = r'''<!doctype html>
   <div class="panel-head scanner-tabs">
     <button class="tab active" data-tab="bist" onclick="switchTab('bist')" data-i18n="scanner.tabBist">Borsa Istanbul</button>
     <button class="tab" data-tab="us" onclick="switchTab('us')" data-i18n="scanner.tabUs">Wall Street</button>
-    <div class="scanner-note" id="scannerNote" data-i18n="scanner.note">USDT-M perpetual &middot; 1h closed candle &middot; hourly scan &middot; for signal purposes only, no real orders</div>
+    <div class="scanner-note" id="scannerNote" data-i18n="scanner.note">USDT-M perpetual &middot; 15m closed candle &middot; scan every 15 minutes &middot; for signal purposes only, no real orders</div>
   </div>
 
   <div class="tabpane active" id="tab-bist">
@@ -3857,7 +3857,7 @@ SCANNER_HTML = r'''<!doctype html>
   </div>
   <div id="stPane-crypto">
     <div id="stCard" style="padding:14px 16px 10px">
-      <div class="scanner-controls" style="margin-bottom:6px"><b style="font-size:12.5px;color:var(--text-dim)">15 dk mum · her saat başı otomatik</b></div>
+      <div class="scanner-controls" style="margin-bottom:6px"><b style="font-size:12.5px;color:var(--text-dim)">15 dk mum · her 15 dakikada otomatik</b></div>
       <div class="scanner-controls">
         <select id="stUni" autocomplete="off" onchange="stTfChange()"><option value="LIQ100" selected>En likit 100</option><option value="TOP10">En büyük 10</option><option value="VOL20">En hacimli 20</option><option value="ALL">Binance tümü (manuel)</option></select>
         <select id="stTf" onchange="stTfChange()"><option value="15m">15 dk</option></select>
@@ -4336,7 +4336,7 @@ function stDiscRender(){
 }
 stDiscRender(); setInterval(()=>{ let tr=true; try{ tr=(currentLang==='tr'); }catch(e){} if(tr!==_stDiscLang) stDiscRender(); },700);
 
-// ---- Supertrend scan (crypto: 15m, hourly automatic) ----
+// ---- Supertrend scan (crypto: 15m, automatic every 15 min) ----
 const stCaches={'1h|LIQ100':{results:[],status:'IDLE'}};
 let stCache=stCaches['1h|LIQ100'], stTimer=null;
 function stTfVal(){ return '15m'; }
@@ -4409,7 +4409,7 @@ function renderSt(){
     if(stCache.status==='SCANNING') st.textContent=T15('Taranıyor… ','Scanning… ')+(stCache.progress||0)+'/'+(stCache.total||'?');
     else if(busy) st.textContent=T15('Başka bir tarama çalışıyor…','Another scan is running…');
     else if(stCache.finished_at){ const _ad=stCache.asof?new Date(stCache.asof):null; const _old=(stCache.status==='ERROR')||(_ad&&(Date.now()-_ad.getTime())>100*60000); st.innerHTML=T15('Son tarama: ','Last scan: ')+stFmtTR(stCache.finished_at)+' (TR)'+(_ad?T15(' · Veri: ',' · Data: ')+stFmtTR(stCache.asof)+' (TR)':'')+' · '+stSideLinks(nL,nS,'stFilter')+(_old?' <span style="color:#f6465d;font-weight:700">'+T15('⚠ Veriler eski, son tarama başarısız','⚠ Data is stale, last scan failed')+'</span>':''); }
-    else st.textContent=T15('İlk saat başı taraması bekleniyor…','Waiting for the first hourly scan…');
+    else st.textContent=T15('İlk tarama bekleniyor…','Waiting for the first scan…');
   }
   const lblTr='15 dakikalık', lblEn='15m';
   if(note) note.textContent=(stCache.last_error?('⚠ '+stCache.last_error+' '):'')+T15(
@@ -4520,7 +4520,7 @@ const translations = {
   "scanner.tabCrypto": "Crypto Futures",
   "scanner.tabBist": "Borsa Istanbul",
   "scanner.tabUs": "Wall Street",
-  "scanner.note": "USDT-M perpetual · 1h closed candle · hourly scan · for signal purposes only, no real orders",
+  "scanner.note": "USDT-M perpetual · 15m closed candle · scan every 15 minutes · for signal purposes only, no real orders",
   "scanner.coinSearchPlaceholder": "Search coin (e.g. BTC)",
   "scanner.stockSearchPlaceholderBist": "Search stock (e.g. THYAO)",
   "scanner.stockSearchPlaceholderUs": "Search stock (e.g. AAPL)",
@@ -4585,7 +4585,7 @@ const translations = {
   "scanner.tabCrypto": "Kripto Futures",
   "scanner.tabBist": "Borsa İstanbul",
   "scanner.tabUs": "Wall Street",
-  "scanner.note": "USDT-M perpetual · 1s kapalı mum · saat başı tarama · sinyal amaçlı, gerçek emir yok",
+  "scanner.note": "USDT-M perpetual · 15 dk kapalı mum · 15 dk'da bir tarama · sinyal amaçlı, gerçek emir yok",
   "scanner.coinSearchPlaceholder": "Coin ara (örn. BTC)",
   "scanner.stockSearchPlaceholderBist": "Hisse ara (örn. THYAO)",
   "scanner.stockSearchPlaceholderUs": "Hisse ara (örn. AAPL)",
@@ -4998,7 +4998,7 @@ FAQ_HTML = r'''<!doctype html>
       </details>
       <details class="faq-item">
         <summary data-i18n="faq.q6">How often are signals generated?</summary>
-        <p data-i18n="faq.a6">For crypto, the system automatically scans the 100 most liquid contracts every hour; signals come only from closed candles, never from instantaneous price noise. BIST and Wall Street scans use daily candles and are started manually from the scan screen.</p>
+        <p data-i18n="faq.a6">For crypto, the system automatically scans the 100 most liquid contracts every 15 minutes; signals come only from closed candles, never from instantaneous price noise. BIST and Wall Street scans use daily candles and are started manually from the scan screen.</p>
       </details>
       <details class="faq-item">
         <summary data-i18n="faq.q7">How do I turn on Telegram notifications?</summary>
@@ -5055,7 +5055,7 @@ const translations = {
     "faq.q5": "Which markets are traded?",
     "faq.a5": "Binance Futures (crypto perpetuals), Borsa Istanbul (BIST 30, BIST 100, all BIST) and Wall Street (Dow Jones, Nasdaq 100, S&P 500) — all scanned from a single panel; both LONG and SHORT signals are evaluated.",
     "faq.q6": "How often are signals generated?",
-    "faq.a6": "For crypto, the system automatically scans the 100 most liquid contracts every hour; signals come only from closed candles, never from instantaneous price noise. BIST and Wall Street scans use daily candles and are started manually from the scan screen.",
+    "faq.a6": "For crypto, the system automatically scans the 100 most liquid contracts every 15 minutes; signals come only from closed candles, never from instantaneous price noise. BIST and Wall Street scans use daily candles and are started manually from the scan screen.",
     "faq.q7": "How do I turn on Telegram notifications?",
     "faq.a7": "Just get a link code from the “Telegram Connection” section on the panel and start the bot on Telegram — open/close and daily summary notifications arrive automatically.",
     "faq.q8": "What should I do if I need to urgently close an open position?",
@@ -5088,7 +5088,7 @@ const translations = {
     "faq.q5": "Hangi piyasalarda işlem yapılıyor?",
     "faq.a5": "Binance Futures (kripto vadeli işlemler), Borsa İstanbul (BIST 30, BIST 100, BIST Tümü) ve Wall Street (Dow Jones, Nasdaq 100, S&P 500) — hepsi tek panelden taranır; LONG ve SHORT yönlü sinyaller değerlendirilir.",
     "faq.q6": "Sinyaller ne sıklıkta üretiliyor?",
-    "faq.a6": "Kripto tarafında sistem her saat başı en likit 100 kontratı otomatik tarar; sinyaller yalnızca kapanmış mumlardan üretilir, anlık fiyat gürültüsüne güvenilmez. BIST ve Wall Street taramaları günlük mumlarla çalışır ve tarama ekranından manuel başlatılır.",
+    "faq.a6": "Kripto tarafında sistem her 15 dakikada bir en likit 100 kontratı otomatik tarar; sinyaller yalnızca kapanmış mumlardan üretilir, anlık fiyat gürültüsüne güvenilmez. BIST ve Wall Street taramaları günlük mumlarla çalışır ve tarama ekranından manuel başlatılır.",
     "faq.q7": "Telegram bildirimlerini nasıl açarım?",
     "faq.a7": "Panelde “Telegram Bağlantısı” bölümünden bir bağlantı kodu alıp Telegram'da botu başlatmanız yeterli — açılış/kapanış ve günlük özet bildirimleri otomatik gelir.",
     "faq.q8": "Açık bir pozisyonu acil kapatmam gerekirse ne yapmalıyım?",
@@ -5733,7 +5733,7 @@ BLOG_BODY = r'''<style>
       <h3>Ders 3: Tek Bir Ekrandan Üç Farklı Piyasayı İzlemek Mümkün</h3>
       <p>Disiplinli bir algoritmik çerçeve, varlık sınıfı ne olursa olsun aynı analitik kararlılıkla çalışır. Farklı piyasalar için ayrı sistemler kurmak yerine, tek bir motor üzerinden çoklu varlık takibi gerçekleştirmek mümkündür.</p>
       <ul>
-        <li><b>Kripto Vadeli İşlemler:</b> Binance USDT-M piyasasındaki en likit 100 kontrat saat başı otomatik taranır.</li>
+        <li><b>Kripto Vadeli İşlemler:</b> Binance USDT-M piyasasındaki en likit 100 kontrat her 15 dakikada bir otomatik taranır.</li>
         <li><b>Borsa İstanbul:</b> BIST 30, BIST 100 ve BIST Tümü evreninde günlük mumlarla Supertrend taraması yapılır.</li>
         <li><b>Wall Street:</b> Dow Jones, Nasdaq 100 ve S&amp;P 500 endekslerindeki hisseler günlük mumlarla izlenir.</li>
       </ul>

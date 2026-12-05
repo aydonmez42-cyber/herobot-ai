@@ -25,13 +25,13 @@ from indicators import supertrend as _st_df
 
 PERIOD = sts.ST_PERIOD
 FACTOR = sts.ST_MULT
-INTERVAL = (os.environ.get('ST_INTERVAL', '15m').strip() or '15m')    # sinyal mumu; tarama her saat basi (SCANNER_EVERY_MIN) son kapanmis mumlara bakar
+INTERVAL = (os.environ.get('ST_INTERVAL', '15m').strip() or '15m')    # sinyal mumu; tarama her 15 dk (SCANNER_EVERY_MIN) son kapanmis mumlara bakar
 TIMEFRAMES = (INTERVAL,)
 TOP_N = int(os.environ.get('SCAN_ST_TOP_N', '100'))
 _EXCLUDE = {x.strip().upper() for x in os.environ.get('ST_EXCLUDE_SYMBOLS', 'PAXGUSDT,XAUTUSDT,XAUUSDT,XAGUSDT').split(',') if x.strip()}
 PACE_S = float(os.environ.get('SCAN_ST_PACE_S', '0.15'))
 MIN_GAP_S = float(os.environ.get('SCAN_ST_MIN_GAP_S', '120'))
-SCAN_EVERY_MIN = max(5, int(os.environ.get('SCANNER_EVERY_MIN', '60')))
+SCAN_EVERY_MIN = max(5, int(os.environ.get('SCANNER_EVERY_MIN', '15')))
 KLINE_LIMIT = 499                      # Binance agirligi 2 (500+ olursa 5)
 MIN_CANDLES = 60
 FAPI = os.environ.get('BINANCE_FAPI_URL', 'https://fapi.binance.com')
