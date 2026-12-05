@@ -8229,6 +8229,7 @@ function taLink(sym){
   return '<a href="/analysis?tv='+encodeURIComponent("BINANCE:"+sym+".P")+'&iv=15" style="color:var(--accent);text-decoration:none" title="Teknik analiz"><b>'+sym+'</b> \u2197</a>';
 }
 let historyCache=null;
+function ctPx(x){ if(x==null||x===''||isNaN(Number(x))) return '—'; const n=Number(x), a=Math.abs(n); const dd=a>=100?2:a>=1?4:a>=0.01?5:a>=0.0001?7:9; return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:dd}); }
 function ctSizeCells(tr){
   const q=Number(tr.qty_eth), ep=Number(tr.entry_price), pnl=Number(tr.net_pnl), n=q*ep;
   const sz=(isFinite(n)&&n>0)?'$'+n.toLocaleString('en-US',{maximumFractionDigits:0}):'—';
@@ -8238,7 +8239,7 @@ function ctSizeCells(tr){
 function renderHistory(d){
   historyCache=d;
   try{ ctRenderChrome(d); }catch(e){}
-  document.getElementById('history').innerHTML=(d.history||[]).map(tr=>`<tr><td>${tr.exit_time||'—'}</td><td><span class="pill ${String(tr.side).toLowerCase()}">${tr.side}</span></td><td>${taLink(tr.symbol)}</td><td class="num">${num(tr.entry_price)}</td><td class="num">${num(tr.exit_price)}</td>${ctSizeCells(tr)}<td class="wrap-cell">${tr.reason||''}</td></tr>`).join('') || `<tr><td colspan="9" class="empty">${t('history.noClosedTrades')}</td></tr>`;
+  document.getElementById('history').innerHTML=(d.history||[]).map(tr=>`<tr><td>${tr.exit_time||'—'}</td><td><span class="pill ${String(tr.side).toLowerCase()}">${tr.side}</span></td><td>${taLink(tr.symbol)}</td><td class="num">${ctPx(tr.entry_price)}</td><td class="num">${ctPx(tr.exit_price)}</td>${ctSizeCells(tr)}<td class="wrap-cell">${tr.reason||''}</td></tr>`).join('') || `<tr><td colspan="9" class="empty">${t('history.noClosedTrades')}</td></tr>`;
 }
 function renderClosedSummary(d){
   const st=(d && d.stats) || {};
@@ -11085,6 +11086,15 @@ class Handler(BaseHTTPRequestHandler):
             except FileNotFoundError:
                 body = b'\xef\xbb\xbfentry_time,symbol,side\n'
             self.send_response(200); self.send_header('Content-Type','text/csv; charset=utf-8'); self.send_header('Content-Disposition','attachment; filename="entry_context.csv"'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if path=='/api/rejected-signals.csv':
+            # Reddedilen giris sinyalleri (paper_trading.log_rejected): hangi filtre hangi sinyali eledi.
+            _rf = os.path.join(os.path.dirname(TRADES_FILE) or '.', 'rejected_signals.csv')
+            try:
+                with open(_rf, 'rb') as _fh: body = _fh.read()
+                if not body.startswith(b'\xef\xbb\xbf'): body = b'\xef\xbb\xbf' + body
+            except FileNotFoundError:
+                body = b'\xef\xbb\xbflogged_at,symbol,source,side,reason_code\n'
+            self.send_response(200); self.send_header('Content-Type','text/csv; charset=utf-8'); self.send_header('Content-Disposition','attachment; filename="rejected_signals.csv"'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
         if path=='/api/closed-trades':
             q=parse_qs(urlparse(self.path).query)
             body=json.dumps(closed_trades_page(q),ensure_ascii=False).encode(); self.send_response(200); self.send_header('Content-Type','application/json; charset=utf-8'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return

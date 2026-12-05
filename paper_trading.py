@@ -213,6 +213,8 @@ AUTO_ADD_MIN_CHANGE_PCT = _env_float('AUTO_ADD_MIN_CHANGE_PCT', 0.0)
 # 1) ENTRY QUALITY (LONG only): a coin is NOT entered while any of these is true at the moment of entry.
 #    0 turns a single limit off.
 ENTRY_QUALITY_MODE = 'off'  # kaldirildi: sistem yalnizca Supertrend (supertrend_signal.py)
+ST_MIN_PRICE_USD = _env_float('ST_MIN_PRICE_USD', 0.01)           # bu fiyatin altindaki coinde pozisyon acilmaz (0 = kapali)
+ST_MAX_TICK_PCT = _env_float('ST_MAX_TICK_PCT', 0.05)            # tickSize/fiyat (%) bunun ustundeyse pozisyon acilmaz (0 = kapali)
 ST_MIN_VOL_USD = _env_float('ST_MIN_VOL_USD', 100000000.0)      # min 24s USDT hacmi (0 = kapali); altindaki coinde pozisyon acilmaz
 ENTRY_MAX_CHG24_PCT = _env_float('ENTRY_MAX_CHG24_PCT', 10.0)      # rolling 24h change (%) above this: too late
 ENTRY_MAX_EMA_DIST_ATR = _env_float('ENTRY_MAX_EMA_DIST_ATR', 4.0)  # price more than this many ATR above EMA50
@@ -428,6 +430,40 @@ def log_entry_context(symbol, side, price, now, f):
         pd.DataFrame([row], columns=CONTEXT_COLS).to_csv(CONTEXT_FILE, mode='a', header=not exists, index=False)
     except Exception as e:
         print(f'ENTRY CONTEXT | ERROR | {symbol} | {type(e).__name__}: {e}', flush=True)
+
+
+REJECT_FILE = os.path.join(os.path.dirname(TRADES_FILE) or '.', 'rejected_signals.csv')
+REJECT_COLS = ['logged_at', 'symbol', 'source', 'side', 'kind', 'signal_time', 'price', 'level', 'stop_dist_pct',
+               'age_bars', 'volume_24h_m', 'reason_code', 'reason']
+
+
+def log_rejected(state, symbol, src, sig, price, why, volume=None):
+    """Reddedilen giris sinyalini rejected_signals.csv'ye yazar (ayni sinyal+neden saatlik taramada tekrar yazilmaz).
+    Sonradan 'filtre kazandirdi mi kaybettirdi mi' analizi icin: sinyal zamani + fiyat + neden."""
+    try:
+        code = str(why or '').split('(')[0].strip() or 'UNKNOWN'
+        key = f"{symbol}|{src}|{sig.get('side')}|{sig.get('signal_time')}|{code}"
+        seen = state.setdefault('rej_seen', {})
+        if key in seen:
+            return
+        seen[key] = 1
+        if len(seen) > 4000:
+            for k in list(seen.keys())[:1500]:
+                seen.pop(k, None)
+        lvl = sig.get('level') or sig.get('st')
+        try:
+            sd = round(abs(float(price) - float(lvl)) / float(price) * 100.0, 2) if (lvl and price) else None
+        except Exception:
+            sd = None
+        row = {'logged_at': pd.Timestamp.utcnow().isoformat(), 'symbol': symbol, 'source': src, 'side': sig.get('side'),
+               'kind': sig.get('kind'), 'signal_time': str(sig.get('signal_time')), 'price': price, 'level': lvl,
+               'stop_dist_pct': sd, 'age_bars': sig.get('age_bars'),
+               'volume_24h_m': (round(float(volume) / 1e6, 1) if volume else None),
+               'reason_code': code, 'reason': str(why)}
+        exists = os.path.exists(REJECT_FILE)
+        pd.DataFrame([row], columns=REJECT_COLS).to_csv(REJECT_FILE, mode='a', header=not exists, index=False)
+    except Exception as e:
+        print(f'REJECT LOG | ERROR | {symbol} | {type(e).__name__}: {e}', flush=True)
 
 
 def watchlist_sizing_mode():
@@ -2066,6 +2102,18 @@ def st_extra_gate(state, symbol, sig, price):
             return False, f'NEW_LISTING(<{scanner_st15.MIN_LISTING_DAYS:g}g)'
     except Exception:
         pass
+    if ST_MIN_PRICE_USD > 0 and price and float(price) < ST_MIN_PRICE_USD:
+        return False, f'LOW_PRICE(fiyat {float(price):.6g} < {ST_MIN_PRICE_USD:g} USD)'
+    if ST_MAX_TICK_PCT > 0 and price:             # fiyat adimi / fiyat: cok iri tick = kotu stop/giris dolumu
+        try:
+            _f = scanner_st15.blive._symbol_filters(symbol) or {}
+            _tick = float((_f.get('PRICE_FILTER') or {}).get('tickSize') or 0)
+            if _tick > 0:
+                _tp = _tick / float(price) * 100.0
+                if _tp > ST_MAX_TICK_PCT:
+                    return False, f'COARSE_TICK(tick %{_tp:.3f} > %{ST_MAX_TICK_PCT:g})'
+        except Exception as e:
+            print(f'ST GATE | {symbol} tick bilgisi okunamadi ({type(e).__name__}); kural atlandi', flush=True)
     if ST_MIN_VOL_USD > 0:                        # 24s USDT hacmi (son 96 kapanmis 15dk mum) bu degerin altindaysa giris yok
         try:
             _d24 = fetch_cached(symbol, 'USD_M', CRYPTO_INTERVAL, 300)
@@ -2211,6 +2259,7 @@ def st_scan_and_trade(state, now):
                     ok, why = st_extra_gate(state, symbol, sig, price)
                 if not ok:
                     print(f"{'UT ENTRY' if src == 'UT' else ('CONF ENTRY' if src == 'CONF' else 'ST ENTRY')} | {sig['side']} {symbol} atlandi: {why}", flush=True)
+                    log_rejected(state, symbol, src, sig, price, why, r.get('volume'))
                     continue                      # Supertrend girisi reddedildiyse sirada UT Bot ikinci sansi var
                 st_open_position(state, symbol, sig, price, r.get('atr'), now)
                 break
