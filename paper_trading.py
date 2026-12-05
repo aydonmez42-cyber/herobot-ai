@@ -213,6 +213,7 @@ AUTO_ADD_MIN_CHANGE_PCT = _env_float('AUTO_ADD_MIN_CHANGE_PCT', 0.0)
 # 1) ENTRY QUALITY (LONG only): a coin is NOT entered while any of these is true at the moment of entry.
 #    0 turns a single limit off.
 ENTRY_QUALITY_MODE = 'off'  # kaldirildi: sistem yalnizca Supertrend (supertrend_signal.py)
+ST_MIN_VOL_USD = _env_float('ST_MIN_VOL_USD', 100000000.0)      # min 24s USDT hacmi (0 = kapali); altindaki coinde pozisyon acilmaz
 ENTRY_MAX_CHG24_PCT = _env_float('ENTRY_MAX_CHG24_PCT', 10.0)      # rolling 24h change (%) above this: too late
 ENTRY_MAX_EMA_DIST_ATR = _env_float('ENTRY_MAX_EMA_DIST_ATR', 4.0)  # price more than this many ATR above EMA50
 ENTRY_MAX_RSI = _env_float('ENTRY_MAX_RSI', 68.0)                   # RSI above this: overbought (strategy hard cap is 72)
@@ -2065,6 +2066,14 @@ def st_extra_gate(state, symbol, sig, price):
             return False, f'NEW_LISTING(<{scanner_st15.MIN_LISTING_DAYS:g}g)'
     except Exception:
         pass
+    if ST_MIN_VOL_USD > 0:                        # 24s USDT hacmi (son 96 kapanmis 15dk mum) bu degerin altindaysa giris yok
+        try:
+            _d24 = fetch_cached(symbol, 'USD_M', CRYPTO_INTERVAL, 300)
+            _v24 = float(_d24.iloc[:-1].tail(96)['quote_volume'].sum())
+            if _v24 < ST_MIN_VOL_USD:
+                return False, f'LOW_24H_VOLUME(24s hacim {_v24 / 1e6:.0f}M < {ST_MIN_VOL_USD / 1e6:.0f}M USDT)'
+        except Exception as e:
+            print(f'ST GATE | {symbol} 24s hacim okunamadi ({type(e).__name__}); kural atlandi', flush=True)
     if sts.MIN_REL_VOL > 0 and sig.get('signal_time') is not None:
         try:
             _dv = fetch_cached(symbol, 'USD_M', CRYPTO_INTERVAL, 300)
