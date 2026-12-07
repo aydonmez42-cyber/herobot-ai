@@ -11490,6 +11490,63 @@ class Handler(BaseHTTPRequestHandler):
             print(f'ADMIN | {user} | SET PAPER EQUITY -> {new_equity}', flush=True)
             self._send_json({'ok': True, 'equity': new_equity}); return
 
+        if path=='/api/admin/dedupe-closed-trades':
+            # Ayni pozisyonun tekrar tekrar "kapandi" yazilmasi (restore dongusu hatasi) sonucu olusan
+            # tekrarlanan satirlari bulur: ayni sembol + yon + giris fiyati + adet. Ilk satir korunur.
+            # dry_run=true (varsayilan) sadece rapor verir. dry_run=false: orijinal dosyayi .bak ile yedekler,
+            # temizlenmis dosyayi yazar; fix_equity=true ise bakiyeye cikarilan satirlarin net K/Z'sini geri ekler.
+            if not auth.is_admin(user):
+                self._send_json({'error': 'forbidden'}, status=403); return
+            data=self._read_json_body()
+            dry = data.get('dry_run', True) is not False
+            fix_eq = bool(data.get('fix_equity'))
+            try:
+                from state_store import TRADES_FILE as _TF
+                import datetime as _dt
+                if not os.path.exists(_TF):
+                    self._send_json({'ok': False, 'error': 'Kapanan islem dosyasi yok.'}, status=404); return
+                with open(_TF, encoding='utf-8', newline='') as _f:
+                    _rd = csv.DictReader(_f)
+                    _fields = _rd.fieldnames or []
+                    _rows = list(_rd)
+                _seen, _keep, _drop = set(), [], []
+                for _r in _rows:
+                    _k = (_r.get('symbol'), _r.get('side'), _r.get('entry_price'), _r.get('qty_eth'))
+                    if _k in _seen:
+                        _drop.append(_r)
+                    else:
+                        _seen.add(_k); _keep.append(_r)
+                def _f2(v):
+                    try: return float(v)
+                    except Exception: return 0.0
+                _drop_net = sum(_f2(r.get('net_pnl')) for r in _drop)
+                _syms = sorted({r.get('symbol') for r in _drop})
+                _cur_eq = None
+                try: _cur_eq = float((_load_shared_state() or {}).get('equity'))
+                except Exception: pass
+                _new_eq = (_cur_eq - _drop_net) if _cur_eq is not None else None
+                out = {'ok': True, 'dry_run': dry, 'total_rows': len(_rows), 'duplicate_rows': len(_drop),
+                       'symbols': _syms, 'duplicate_net_pnl': round(_drop_net, 2),
+                       'current_equity': None if _cur_eq is None else round(_cur_eq, 2),
+                       'equity_after_fix': None if _new_eq is None else round(_new_eq, 2)}
+                if not dry and _drop:
+                    _bak = _TF + '.bak-dedupe-' + _dt.datetime.now(_dt.timezone.utc).strftime('%Y%m%d%H%M%S')
+                    import shutil as _sh
+                    _sh.copy2(_TF, _bak)
+                    _tmp = _TF + '.tmp'
+                    with open(_tmp, 'w', encoding='utf-8', newline='') as _f:
+                        _w = csv.DictWriter(_f, fieldnames=_fields)
+                        _w.writeheader(); _w.writerows(_keep)
+                    os.replace(_tmp, _TF)
+                    out['backup'] = os.path.basename(_bak)
+                    if fix_eq and _new_eq is not None and 0 < _new_eq <= 100_000_000:
+                        _set_equity(_new_eq)
+                        out['equity_fixed_to'] = round(_new_eq, 2)
+                    print(f"ADMIN | {user} | DEDUPE CLOSED TRADES ({len(_drop)} rows removed, backup {out['backup']}, equity_fix={fix_eq})", flush=True)
+            except Exception as e:
+                self._send_json({'ok': False, 'error': str(e)}, status=500); return
+            self._send_json(out); return
+
         if path=='/api/admin/clear-closed-trades':
             if not auth.is_admin(user):
                 self._send_json({'error': 'forbidden'}, status=403); return
