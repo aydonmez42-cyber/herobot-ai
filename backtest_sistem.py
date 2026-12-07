@@ -131,7 +131,7 @@ def candidates(ind):
     return out
 
 
-def run(data, equity0, fee, warm_scan=True):
+def run(data, equity0, fee, warm_scan=True, scan_min=15, max_pos=10, max_dir=0, skip=(), cand_cache=None, exit_hook=None):
     syms = list(data)
     n = min(len(d) for d in data.values())
     for s in syms:
@@ -154,6 +154,7 @@ def run(data, equity0, fee, warm_scan=True):
             o, h, l, c = A[s]["open"][j], A[s]["high"][j], A[s]["low"][j], A[s]["close"][j]
             adverse = l if side == "LONG" else h; fav = h if side == "LONG" else l
             prev = df.iloc[max(0, j - WINDOW): j]                  # j'ye kadar KAPANMIS mumlar (j haric)
+            if exit_hook: exit_hook(s)
             reason = sts.check_exit(p["pos"], prev, adverse) if len(prev) else None
             fill = None
             if reason is None:
@@ -180,14 +181,26 @@ def run(data, equity0, fee, warm_scan=True):
                 peak_eq = max(peak_eq, equity); mdd = min(mdd, equity - peak_eq)
                 del pos[s]
         # 2) saat basi tarama (j mumu saat sinirinda kapanir)
-        if (idx[j] + pd.Timedelta(milliseconds=1)).minute != 0:
+        if (idx[j] + pd.Timedelta(milliseconds=1)).minute % scan_min != 0:
             continue
         for s in syms:
             if s in pos:
                 continue
+            if len(pos) >= max_pos:
+                rej("MAX_POS"); continue
+            if cand_cache is not None:
+                cl = cand_cache[s].get(j)                          # onceden hesaplanmis aday sinyaller (varyanttan bagimsiz)
+                if not cl:
+                    continue
+            else:
+                cl = None
             ind = data[s].iloc[j - WINDOW + 1: j + 1]
             price = float(A[s]["open"][j + 1])                     # tarama aninda canli fiyat ~ yeni mumun acilisi
-            for src, sig in candidates(ind):
+            for src, sig in (cl if cl is not None else candidates(ind)):
+                if skip and (src in skip or sig["side"] in skip or f"{src}:{sig['side']}" in skip):
+                    continue
+                if max_dir and sum(1 for x in pos.values() if x["side"] == sig["side"]) >= max_dir:
+                    rej("DIR_LIMIT"); continue
                 key = "ut" if src == "UT" else "st"
                 if src == "CONF":
                     if traded[s]["st"] == sig.get("st_time") or traded[s]["ut"] == sig.get("ut_time"):
@@ -245,6 +258,9 @@ def main():
     ap.add_argument("--fee", type=float, default=0.05, help="yon basina komisyon+kayma %%")
     ap.add_argument("--csv", default="", help="islemleri CSV'ye yaz"); ap.add_argument("--out", default="sistem_sonuc")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--scan-min", type=int, default=15, help="tarama araligi (dk): robot artik her 15 dk tarar")
+    ap.add_argument("--max-pos", type=int, default=10); ap.add_argument("--max-dir", type=int, default=0, help="ayni yonde en fazla pozisyon (0=sinirsiz)")
+    ap.add_argument("--skip", default="", help="atlanacak sinyaller: UT, CONF, ST, SHORT, LONG, CONF:SHORT, UT:SHORT ... (virgullu)")
     a = ap.parse_args()
     syms = [x.strip().upper() for x in a.symbols.split(",") if x.strip()]
     data = {}
@@ -253,8 +269,8 @@ def main():
         data[s] = synth(s, a.days) if a.selftest else fetch(s, a.days)
     bh = {s: (d["close"].iloc[-1] / d["close"].iloc[WINDOW] - 1) * 100 for s, d in data.items()}
     t0 = time.time()
-    tr, rejects, eq, mdd = run(data, a.equity, a.fee)
-    lines = [f"MEVCUT SISTEM BACKTEST | {', '.join(syms)} | {a.days} gun | 15 dk mum, saat basi tarama | komisyon+kayma %{a.fee}/yon | baslangic ${a.equity:,.0f}",
+    tr, rejects, eq, mdd = run(data, a.equity, a.fee, scan_min=a.scan_min, max_pos=a.max_pos, max_dir=a.max_dir, skip=tuple(x.strip() for x in a.skip.split(',') if x.strip()))
+    lines = [f"MEVCUT SISTEM BACKTEST | {', '.join(syms)} | {a.days} gun | 15 dk mum, her {a.scan_min} dk tarama | komisyon+kayma %{a.fee}/yon | baslangic ${a.equity:,.0f}",
              f"Donem: {data[syms[0]].index[WINDOW].strftime('%Y-%m-%d')} -> {data[syms[0]].index[-1].strftime('%Y-%m-%d')}  (hesap suresi {time.time()-t0:.0f} sn)", ""]
     lines.append(summarize(tr, "TOPLAM"))
     for s in syms:
