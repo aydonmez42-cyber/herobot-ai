@@ -11490,6 +11490,20 @@ class Handler(BaseHTTPRequestHandler):
             print(f'ADMIN | {user} | SET PAPER EQUITY -> {new_equity}', flush=True)
             self._send_json({'ok': True, 'equity': new_equity}); return
 
+        if path=='/api/admin/clear-live-position':
+            # Takili canli pozisyon kaydini temizler (Binance'e emir GONDERMEZ). Once Binance'te pozisyonun kapali oldugunu dogrulayin.
+            # apply=false (varsayilan): sadece eslesen kayitlari listeler.
+            if not auth.is_admin(user):
+                self._send_json({'error': 'forbidden'}, status=403); return
+            data=self._read_json_body()
+            sym=(data.get('symbol') or '').strip().upper()
+            if not sym:
+                self._send_json({'ok': False, 'error': 'symbol gerekli (ornek TAOUSDT)'}, status=400); return
+            apply = data.get('apply') is True and data.get('confirm') is True
+            found = live_trading.admin_clear_stale_position(sym, username=(data.get('username') or None), apply=apply, by_admin=user)
+            self._send_json({'ok': True, 'applied': bool(apply and found), 'matched': found,
+                             'note': 'Binance hesabinda acik emir/pozisyon varsa elle kontrol edin; bu islem Binance\'e emir gondermez.'}); return
+
         if path=='/api/admin/dedupe-closed-trades':
             # Ayni pozisyonun tekrar tekrar "kapandi" yazilmasi (restore dongusu hatasi) sonucu olusan
             # tekrarlanan satirlari bulur: ayni sembol + yon + giris fiyati + adet. Ilk satir korunur.

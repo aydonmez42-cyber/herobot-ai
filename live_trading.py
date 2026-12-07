@@ -937,6 +937,36 @@ def on_exit_signal(symbol, side, price, reason, source='eth_bot'):
             _save_runtime(runtime)
 
 
+def admin_clear_stale_position(symbol, username=None, apply=False, by_admin=None):
+    """Yonetici araci: Binance'te artik acik olmayan (ya da elle kapatilmis) ama bot kaydinda 'acik' kalmis
+    canli pozisyon kaydini temizler. Binance'e HICBIR emir gondermez, canli islem gecmisine (live trades CSV)
+    dokunmaz; sadece runtime'daki acik-pozisyon kaydini siler ve silinen kaydi urec['cleared_positions'] icinde saklar.
+    apply=False: yalnizca eslesen kayitlari dondurur."""
+    symbol = (symbol or '').strip().upper()
+    found = []
+    with _lock:
+        runtime = _load_runtime()
+        for uname, urec in runtime.items():
+            if not isinstance(urec, dict) or (username and uname != username):
+                continue
+            pos = (urec.get('positions') or {}).get(symbol)
+            if not pos:
+                continue
+            found.append({'username': uname, 'symbol': symbol, 'side': pos.get('side'), 'qty': pos.get('qty'),
+                          'entry_price': pos.get('entry_price'), 'entry_time': pos.get('entry_time')})
+            if apply:
+                urec.setdefault('cleared_positions', []).append({
+                    'cleared_at': datetime.now(timezone.utc).isoformat(), 'by': by_admin, 'symbol': symbol, 'record': dict(pos)})
+                urec['cleared_positions'] = urec['cleared_positions'][-50:]
+                urec['positions'].pop(symbol, None)
+                urec['last_error'] = None
+                urec['last_error_notified'] = None
+                print(f'LIVE | ADMIN CLEAR STALE POSITION | {uname} | {symbol} {pos.get("side")} | by={by_admin} | Binance emri gonderilmedi', flush=True)
+        if apply and found:
+            _save_runtime(runtime)
+    return found
+
+
 def notify_kill_switch_change(active, by_username):
     """Called by dashboard.py right after an admin flips the global
     emergency stop. Best-effort — wrapped by the caller."""
