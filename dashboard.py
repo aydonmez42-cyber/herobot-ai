@@ -7716,7 +7716,17 @@ async function removeFromWatchlist(symbol){
   try{
     const r=await fetch(`/api/watchlist/remove?symbol=${encodeURIComponent(symbol)}`,{cache:'no-store'});
     if(r.status===409){ let d={}; try{ d=await r.json(); }catch(e){}
-      alert((LIVE_BLOCK[currentLang]||LIVE_BLOCK.en)(d.count||1)); }
+      alert((LIVE_BLOCK[currentLang]||LIVE_BLOCK.en)(d.count||1));
+      let adm=false; try{ adm=!!isAdmin; }catch(e){}
+      if(adm && confirm(symbol+': Binance hesabında bu pozisyonun KAPALI olduğunu doğruladıysanız, botun takılı canlı pozisyon kaydı temizlensin mi? (Binance\'e emir gönderilmez.)')){
+        try{
+          const rr=await fetch('/api/admin/clear-live-position',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol,apply:true,confirm:true})});
+          const dd=await rr.json();
+          if(dd.applied){ await fetch(`/api/watchlist/remove?symbol=${encodeURIComponent(symbol)}`,{cache:'no-store'}); alert(symbol+': takılı kayıt temizlendi ve coin listeden kaldırıldı.'); }
+          else alert(symbol+': temizlenecek kayıt bulunamadı veya yetki yok.');
+        }catch(e){ alert('Hata: '+e); }
+      }
+    }
   }catch(e){}
   await refreshWatchlist();
 }
