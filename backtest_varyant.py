@@ -17,7 +17,7 @@ Kullanim (proje klasorunde: supertrend_signal.py, indicators.py, backtest_sistem
     python3 backtest_varyant.py --selftest --days 40 --symbols BTCUSDT,ETHUSDT   # internetsiz kontrol
 Ilk calistirma sinyalleri hesaplar ve 'bt_cache/' klasorune kaydeder (uzun surer); sonraki calistirmalar cok daha hizlidir.
 Cikti: varyant_sonuc.txt (okunur ozet), varyant_sonuc.csv (tum metrikler), --save-trades ile varyant_islemler.csv.
-Binance 418 alirsaniz betik durur; yasak bitmeden tekrar calistirmayin.
+Veri varsayilan olarak data.binance.vision'dan iner (API limiti/418 yok); --source api ile eski yol. Veri bir kez indirilip bt_cache/'e kaydedilir.
 Not: Hacim/fiyat/tick filtreleri (LOW_24H_VOLUME vb.) burada yok; sembol listesi zaten yuksek hacimlidir. BTC rejim kapisi yok.
 Gecmis performans gelecegi garanti etmez.
 """
@@ -111,7 +111,7 @@ def sig_hash():
     return h.hexdigest()[:10]
 
 
-def load_data(syms, days, selftest, refresh):
+def load_data(syms, days, selftest, refresh, source='vision'):
     os.makedirs(CACHE, exist_ok=True)
     data = {}
     for s in syms:
@@ -119,7 +119,7 @@ def load_data(syms, days, selftest, refresh):
         if os.path.exists(f) and not refresh:
             data[s] = pickle.load(open(f, "rb")); print(f"{s}: veri onbellekten", flush=True); continue
         print(f"{s}: veri {'uretiliyor' if selftest else 'indiriliyor'}...", flush=True)
-        data[s] = bs.synth(s, days) if selftest else bs.fetch(s, days)
+        data[s] = bs.synth(s, days) if selftest else (bs.fetch_vision(s, days) if source == 'vision' else bs.fetch(s, days))
         pickle.dump(data[s], open(f, "wb"))
     n = min(len(d) for d in data.values())
     return {s: d.iloc[-n:].copy() for s, d in data.items()}
@@ -246,6 +246,7 @@ def main():
     ap.add_argument("--emergency", type=float, default=10.0, help="BASE: acil stop %% (canli: 10)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--combine", action="store_true", help="tekli sonuclardan en iyi birlesimleri de dene")
+    ap.add_argument("--source", choices=["vision", "api"], default="vision", help="veri kaynagi: vision=data.binance.vision (varsayilan, 418 yok) | api=fapi")
     ap.add_argument("--save-trades", action="store_true"); ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--selftest", action="store_true"); ap.add_argument("--out", default="varyant_sonuc")
     a = ap.parse_args()
@@ -253,7 +254,7 @@ def main():
     days = a.days or (180 if a.quick else 365)
 
     t0 = time.time()
-    data = load_data(syms, days, a.selftest, a.refresh)
+    data = load_data(syms, days, a.selftest, a.refresh, a.source)
     n = len(next(iter(data.values())))
     idx = next(iter(data.values())).index
     key = sig_hash()

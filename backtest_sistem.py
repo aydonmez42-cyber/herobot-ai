@@ -96,6 +96,65 @@ def fetch(symbol, days):
     return df[["open", "high", "low", "close", "volume"]].astype(float)
 
 
+VISION = "https://data.binance.vision/data/futures/um"
+
+
+def _vision_get(url):
+    """data.binance.vision statik dosya sunucusu: API agirlik limiti / IP yasagi (418) yok. 404 -> None."""
+    for k in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "bt"}), timeout=60) as r:
+                return r.read()
+        except Exception as e:
+            if getattr(e, "code", None) == 404:
+                return None
+            time.sleep(2 * (k + 1))
+    return None
+
+
+def _vision_parse(raw):
+    import io, zipfile
+    z = zipfile.ZipFile(io.BytesIO(raw))
+    df = pd.read_csv(z.open(z.namelist()[0]), header=None)
+    if not str(df.iloc[0, 0]).strip().isdigit():                 # bazi dosyalarda baslik satiri var
+        df = df.iloc[1:]
+    df = df.iloc[:, :7].apply(pd.to_numeric, errors="coerce").dropna()
+    df.columns = ["t", "open", "high", "low", "close", "volume", "close_time"]
+    ct = df["close_time"].astype("int64")
+    if ct.iloc[0] > 10 ** 14:                                    # mikrosaniye -> milisaniye
+        ct = ct // 1000
+    df["close_time"] = ct
+    return df
+
+
+def fetch_vision(symbol, days):
+    """Gecmis mumlari data.binance.vision'dan indirir (aylik + gunluk zip). Binance API'sine istek atmaz."""
+    need = int(days * 1440 / BAR_MIN) + WINDOW + 5
+    today = pd.Timestamp.now(tz="UTC").normalize()
+    start = today - pd.Timedelta(days=days + 6)
+    parts = []; m = start.replace(day=1)
+    while m < today.replace(day=1):                             # tamamlanmis aylar
+        ym = m.strftime("%Y-%m")
+        raw = _vision_get(f"{VISION}/monthly/klines/{symbol}/15m/{symbol}-15m-{ym}.zip")
+        if raw:
+            parts.append(_vision_parse(raw))
+        else:                                                    # aylik yoksa gunluk dene
+            for d in pd.date_range(m, m + pd.offsets.MonthEnd(0), freq="D"):
+                if d >= today: break
+                raw = _vision_get(f"{VISION}/daily/klines/{symbol}/15m/{symbol}-15m-{d.strftime('%Y-%m-%d')}.zip")
+                if raw: parts.append(_vision_parse(raw))
+        m = (m + pd.offsets.MonthBegin(1))
+    for d in pd.date_range(today.replace(day=1), today - pd.Timedelta(days=1), freq="D"):   # icinde bulunulan ay: dunun dosyasina kadar
+        raw = _vision_get(f"{VISION}/daily/klines/{symbol}/15m/{symbol}-15m-{d.strftime('%Y-%m-%d')}.zip")
+        if raw: parts.append(_vision_parse(raw))
+    if not parts:
+        raise RuntimeError(f"{symbol}: data.binance.vision'dan veri alinamadi (sembol adi/erisim kontrol edin)")
+    df = pd.concat(parts).drop_duplicates("close_time").sort_values("close_time")
+    df = df.iloc[-need:]
+    df.index = pd.to_datetime(df["close_time"], unit="ms", utc=True)
+    return df[["open", "high", "low", "close", "volume"]].astype(float)
+
+
 def synth(symbol, days):
     rng = np.random.RandomState(abs(hash(symbol)) % 1000)
     n = int(days * 96) + WINDOW + 5
@@ -258,6 +317,7 @@ def main():
     ap.add_argument("--fee", type=float, default=0.05, help="yon basina komisyon+kayma %%")
     ap.add_argument("--csv", default="", help="islemleri CSV'ye yaz"); ap.add_argument("--out", default="sistem_sonuc")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--source", choices=["api", "vision"], default="api", help="vision: data.binance.vision (418/limit sorunu yok)")
     ap.add_argument("--scan-min", type=int, default=15, help="tarama araligi (dk): robot artik her 15 dk tarar")
     ap.add_argument("--max-pos", type=int, default=10); ap.add_argument("--max-dir", type=int, default=0, help="ayni yonde en fazla pozisyon (0=sinirsiz)")
     ap.add_argument("--skip", default="", help="atlanacak sinyaller: UT, CONF, ST, SHORT, LONG, CONF:SHORT, UT:SHORT ... (virgullu)")
@@ -266,7 +326,7 @@ def main():
     data = {}
     for s in syms:
         print(f"{s}: veri {'uretiliyor' if a.selftest else 'indiriliyor'}...", flush=True)
-        data[s] = synth(s, a.days) if a.selftest else fetch(s, a.days)
+        data[s] = synth(s, a.days) if a.selftest else (fetch_vision(s, a.days) if a.source == 'vision' else fetch(s, a.days))
     bh = {s: (d["close"].iloc[-1] / d["close"].iloc[WINDOW] - 1) * 100 for s, d in data.items()}
     t0 = time.time()
     tr, rejects, eq, mdd = run(data, a.equity, a.fee, scan_min=a.scan_min, max_pos=a.max_pos, max_dir=a.max_dir, skip=tuple(x.strip() for x in a.skip.split(',') if x.strip()))
