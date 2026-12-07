@@ -1437,6 +1437,19 @@ def exit_symbol_position(state, symbol, raw_price, reason, event_time, live_elig
     side = p['side']
     price = close_price(raw_price, side)
     qty = p['qty_eth']
+    if p.get('source') == 'restored_live':
+        # Bu pozisyon yeni bir islem degil: canli pozisyonun korumasi icin yeniden kurulmus bir muhasebe kaydi.
+        # Kapanis kayda/bakiyeye YAZILMAZ (aksi halde ayni pozisyon tekrar tekrar kapanmis gorunur), sadece canli kapanis denenir.
+        print(f"WATCHLIST EXIT  | {side} {symbol} | reason={reason} | price={price:.6f} | restored_live: kayit/bakiye yazilmadi, canli kapanis denenecek", flush=True)
+        state['positions'].pop(symbol, None)
+        state.setdefault('restore_block', {})[symbol] = (pd.Timestamp(event_time) + pd.Timedelta(minutes=RESTORE_COOLDOWN_MIN)).isoformat()
+        save_state(state)
+        if live_eligible:
+            try:
+                live_trading.on_exit_signal(symbol, side, price, reason, source='watchlist')
+            except Exception as e:
+                print(f'LIVE | ERROR | {type(e).__name__}: {e}', flush=True)
+        return
     gross = (price - p['entry_price']) * qty if side == 'LONG' else (p['entry_price'] - price) * qty
     exit_fee = fee(price * qty)
     net = gross - exit_fee - p['entry_fee']
@@ -1647,6 +1660,9 @@ def process_intrabar_symbol(state, symbol, candle, now, live_eligible=False):
     return False
 
 
+RESTORE_COOLDOWN_MIN = _env_float('LIVE_RESTORE_COOLDOWN_MIN', 30.0)
+
+
 def restore_orphaned_live_positions(state, now):
     """A member's REAL Binance position is only ever managed (stop / take
     profit / trailing / exit signal) through the demo position of the same
@@ -1667,6 +1683,12 @@ def restore_orphaned_live_positions(state, now):
         existing = state.get('positions', {}).get(symbol)
         if existing and existing.get('sl') is not None and existing.get('tp') is not None:
             continue  # protected already
+        try:
+            _blk = (state.get('restore_block') or {}).get(symbol)
+            if _blk and pd.Timestamp(now) < pd.Timestamp(_blk):
+                continue  # yakin zamanda kapandi (canli kapanis basarisiz olmus olabilir): her turda yeniden kurma
+        except Exception:
+            pass
         sides = [h['side'] for h in holders if h.get('side') in ('LONG', 'SHORT')]
         if not sides:
             continue
