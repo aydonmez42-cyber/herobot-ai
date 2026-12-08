@@ -90,7 +90,6 @@ def build_variants(base_stop, base_emerg):
         V("acil12", "emerg", {"EMERGENCY_STOP_PCT": 12.0}),
         # --- sinyal turu / yon
         V("UT_yok", "kind", None, {"skip": ("UT",)}),
-        V("CONF_SHORT_yok", "kind", None, {"skip": ("CONF:SHORT",)}),
         V("SHORT_yok (yalniz LONG)", "kind", None, {"skip": ("SHORT",)}),
         # --- es zamanli pozisyon sinirlari
         V("ayni_yon_max5", "conc", None, {"max_dir": 5}),
@@ -220,6 +219,14 @@ def metrics(tr, eq0, eq, mdd, t_mid, t_edges):
     return m
 
 
+def reliable(m, base):
+    """BASE'i iki yarida da ANLAMLI bicimde gecmeli (esitlik/gurultu sayilmaz): her yari +$25, toplam fark >= max($100, BASE |net|'in %5'i), islem sayisi >= BASE'in %50'si."""
+    if m.get("n", 0) == 0:
+        return False
+    return (m["H1$"] >= base["H1$"] + 25 and m["H2$"] >= base["H2$"] + 25
+            and m["net$"] - base["net$"] >= max(100.0, 0.05 * abs(base["net$"])) and m["n"] >= 0.5 * base["n"])
+
+
 def fmt_table(rows, base):
     hdr = (f"{'varyant':<32}{'n':>5}{'kaz%':>6}{'ortKaz$':>8}{'ortKayip$':>10}{'payoff':>7}{'PF':>5}{'net$':>8}{'d$':>7}"
            f"{'H1$':>7}{'H2$':>7}{'Q+':>3}{'maxDD$':>8}{'enKotu%':>8}  guvenilir")
@@ -228,7 +235,7 @@ def fmt_table(rows, base):
         if m.get("n", 0) == 0:
             out.append(f"{name:<32} islem yok"); continue
         d = m["net$"] - base["net$"]
-        ok = (m["H1$"] >= base["H1$"] and m["H2$"] >= base["H2$"] and m["n"] >= 0.7 * base["n"] and name != "BASE")
+        ok = reliable(m, base) and name != "BASE"
         flag = "EVET" if ok else ("-" if name != "BASE" else "(referans)")
         out.append(f"{name:<32}{m['n']:>5}{m['win%']:>6.1f}{m['avgWin$']:>8.1f}{m['avgLoss$']:>10.1f}{m['payoff']:>7.2f}{min(m['PF'],99):>5.2f}"
                    f"{m['net$']:>8.0f}{d:>+7.0f}{m['H1$']:>7.0f}{m['H2$']:>7.0f}{m['Q+']:>3}{m['maxDD$']:>8.0f}{m['worst%']:>8.1f}  {flag}")
@@ -302,7 +309,7 @@ def main():
             g = v["group"]
             if g == "base" or m.get("n", 0) == 0:
                 continue
-            ok = m["H1$"] >= base["H1$"] and m["H2$"] >= base["H2$"] and m["n"] >= 0.7 * base["n"]
+            ok = reliable(m, base)
             if ok and (g not in best or m["net$"] > best[g][1]["net$"]):
                 best[g] = (v, m)
         if best:
@@ -328,7 +335,7 @@ def main():
              f"Donem {idx[WINDOW].strftime('%Y-%m-%d')} -> {idx[-1].strftime('%Y-%m-%d')} ({days} gun istendi) | 15 dk mum, her {a.scan_min} dk tarama | maliyet %{a.fee}/yon | baslangic ${a.equity:,.0f} | dinamik (risk bazli) boyut",
              f"BASE = canli ayar: kilit basamaklari {sts._parse_tiers('3:2,4:3')} + ATR izleyen (arm 2.0, x2.5, min 0.5), max stop %{a.stop_limit:g}, acil stop %{a.emergency:g}, ST_STOP flip, max 10 pozisyon",
              f"Yariyi bolen tarih: {t_mid.strftime('%Y-%m-%d')} | ceyrekler: " + ", ".join(t.strftime('%m-%d') for t in t_edges[:-1]),
-             "Sutunlar: kaz%=isabet, ortKaz$/ortKayip$=islem basina ortalama USD, payoff=ortKaz/|ortKayip|, d$=BASE'e gore net fark, H1/H2=ilk/ikinci yari net USD, Q+=karli ceyrek sayisi (4 uzerinden), guvenilir=BASE'i iki yarida da gecti ve islem sayisi >=%70", ""]
+             "Sutunlar: kaz%=isabet, ortKaz$/ortKayip$=islem basina ortalama USD, payoff=ortKaz/|ortKayip|, d$=BASE'e gore net fark, H1/H2=ilk/ikinci yari net USD, Q+=karli ceyrek sayisi (4 uzerinden), guvenilir=BASE'i iki yarida da en az +$25 ile, toplamda en az max($100, BASE'in %5'i) farkla gecti ve islem sayisi BASE'in >=%50'si (esitlik/gurultu EVET sayilmaz)", ""]
     lines += fmt_table(rows, base)
     b = base
     lines += ["", f"BASE ayrintisi: n={b['n']}, isabet %{b['win%']:.1f}, ort. kazanc ${b['avgWin$']:.1f} ({b['avgWin%']:+.2f}%), ort. kayip ${b['avgLoss$']:.1f} ({b['avgLoss%']:+.2f}%), "
