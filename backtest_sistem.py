@@ -190,14 +190,14 @@ def candidates(ind):
     return out
 
 
-def run(data, equity0, fee, warm_scan=True, scan_min=15, max_pos=10, max_dir=0, skip=(), cand_cache=None, exit_hook=None):
+def run(data, equity0, fee, warm_scan=True, scan_min=15, max_pos=10, max_dir=0, skip=(), cand_cache=None, exit_hook=None, entry_filter=None, extra_cands=None):
     syms = list(data)
     n = min(len(d) for d in data.values())
     for s in syms:
         data[s] = data[s].iloc[-n:]
     idx = data[syms[0]].index
     A = {s: {k: data[s][k].to_numpy() for k in ("open", "high", "low", "close")} for s in syms}
-    equity = equity0; pos = {}; traded = {s: {"st": None, "ut": None} for s in syms}
+    equity = equity0; pos = {}; traded = {s: {"st": None, "ut": None, "sra": None} for s in syms}
     trades = []; rejects = {}; peak_eq = equity0; mdd = 0.0
 
     def rej(why):
@@ -249,6 +249,9 @@ def run(data, equity0, fee, warm_scan=True, scan_min=15, max_pos=10, max_dir=0, 
                 rej("MAX_POS"); continue
             if cand_cache is not None:
                 cl = cand_cache[s].get(j)                          # onceden hesaplanmis aday sinyaller (varyanttan bagimsiz)
+                ex = extra_cands.get(s, {}).get(j) if extra_cands else None
+                if ex:
+                    cl = list(cl or []) + ex                       # ek aday turu (SRA geri cekilme); mevcut adaylar once denenir
                 if not cl:
                     continue
             else:
@@ -260,13 +263,15 @@ def run(data, equity0, fee, warm_scan=True, scan_min=15, max_pos=10, max_dir=0, 
                     continue
                 if max_dir and sum(1 for x in pos.values() if x["side"] == sig["side"]) >= max_dir:
                     rej("DIR_LIMIT"); continue
-                key = "ut" if src == "UT" else "st"
+                key = "ut" if src == "UT" else ("sra" if src == "SRA" else "st")
                 if src == "CONF":
                     if traded[s]["st"] == sig.get("st_time") or traded[s]["ut"] == sig.get("ut_time"):
                         continue
                 elif traded[s][key] == sig["signal_time"]:
                     continue
                 ok, why = sts.entry_allowed(sig, price, ind, symbol=s)
+                if ok and entry_filter is not None and not entry_filter(s, sig["side"], j):
+                    ok, why = False, "EK_FILTRE"
                 if ok and sts.MIN_REL_VOL > 0 and sig.get("signal_time") is not None:
                     rv = sts.signal_rel_volume(ind, sig["signal_time"])
                     if rv is not None and rv < sts.MIN_REL_VOL:

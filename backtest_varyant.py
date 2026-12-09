@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 import supertrend_signal as sts
 import backtest_sistem as bs
+import sra_indicator as sra
 from multiprocessing import Pool, freeze_support
 
 DEFAULT_SYMBOLS = ("BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,DOGEUSDT,BNBUSDT,ADAUSDT,LINKUSDT,AVAXUSDT,SUIUSDT,"
@@ -96,6 +97,19 @@ def build_variants(base_stop, base_emerg):
         V("ayni_yon_max3", "conc", None, {"max_dir": 3}),
         V("toplam_max6", "conc", None, {"max_pos": 6}),
     ]
+
+
+def build_sra_variants(base_stop, base_emerg):
+    """Stoch&RSI&ADX (yeniden kurulmus) ek giris filtreleri. Mevcut girisler (ST/UT/CONF) aynen kalir, yalnizca filtreyi gecenler acilir."""
+    base = {"MAX_STOP_DIST_PCT": base_stop, "EMERGENCY_STOP_PCT": base_emerg}
+
+    def V(name, comps):
+        return {"name": name, "group": "sra", "sts": dict(base), "run": {"sra": tuple(comps)}}
+    return [V("BASE", ()), V("SRA_trend (EMA15>50 + MACD)", ("trend",)), V("SRA_adx (ADX>20 + DI yonu)", ("adx",)),
+            V("SRA_asiri_degil (Stoch/RSI)", ("asiri",)), V("SRA_trend+adx", ("trend", "adx")), V("SRA_hepsi", ("trend", "adx", "asiri")),
+            # --- kullanici kurali: ST yonunde Stoch (mavi/kirmizi) kesisimi (20 alti LONG / 80 ustu SHORT)
+            {"name": "SRA_geri_cekilme_EK (mevcut girisler + yeni)", "group": "sra", "sts": dict(base), "run": {"sra_pb": True}},
+            {"name": "SRA_geri_cekilme_TEK (yalniz yeni)", "group": "sra", "sts": dict(base), "run": {"sra_pb": True, "skip": ("ST", "UT", "CONF")}}]
 
 
 # ---------------------------------------------------------------- veri / onhesap
@@ -187,6 +201,16 @@ def run_variant(v):
     apply_overrides(v["sts"])
     data = dict(_G["data"])
     kw = dict(v["run"])
+    if kw.pop("sra_pb", False):
+        if "sra_pb" not in _G:
+            _G["sra_pb"] = {s: sra.pullback_signals(_G["data"][s], _G["dir"][s], _G["line"][s]) for s in _G["data"]}
+        kw["extra_cands"] = _G["sra_pb"]
+    comps = kw.pop("sra", ())
+    if comps:
+        if "sra" not in _G:
+            _G["sra"] = {s: sra.gates(sra.compute(_G["data"][s])) for s in _G["data"]}
+        G = _G["sra"]
+        kw["entry_filter"] = lambda s, side, j: all(bool(G[s][c][0 if side == "LONG" else 1][j]) for c in comps)
     tr, rej, eq, mdd = bs.run(data, _G["equity0"], _G["fee"], scan_min=_G["scan_min"], cand_cache=_G["cc"], exit_hook=_hook, **kw)
     _G["cur"][0] = None
     return v["name"], v, tr, rej, eq, mdd, time.time() - t0
@@ -254,6 +278,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--combine", action="store_true", help="tekli sonuclardan en iyi birlesimleri de dene")
     ap.add_argument("--source", choices=["vision", "api"], default="vision", help="veri kaynagi: vision=data.binance.vision (varsayilan, 418 yok) | api=fapi")
+    ap.add_argument("--sra", action="store_true", help="yalniz BASE + Stoch&RSI&ADX ek filtre varyantlarini calistir")
     ap.add_argument("--save-trades", action="store_true"); ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--selftest", action="store_true"); ap.add_argument("--out", default="varyant_sonuc")
     a = ap.parse_args()
@@ -279,7 +304,7 @@ def main():
 
     t_mid = idx[WINDOW + (n - WINDOW) // 2]
     t_edges = [idx[WINDOW + (n - WINDOW) * q // 4] for q in range(4)] + [idx[-1] + pd.Timedelta(days=1)]
-    variants = build_variants(a.stop_limit, a.emergency)
+    variants = build_sra_variants(a.stop_limit, a.emergency) if a.sra else build_variants(a.stop_limit, a.emergency)
 
     def run_all(vs):
         res = []
