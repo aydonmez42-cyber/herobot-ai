@@ -156,7 +156,7 @@ SHORT_INTRABAR = os.environ.get("ST_SHORT_INTRABAR", "0").strip().lower() in ("1
 # Mum-ici SHORT'ta mum kapanisinda donus teyit edilmediyse (fiyat cizgi ustune geri kapandiysa) hemen cik (1) / yalnizca kirmizi cizgi ustu kapanista cik (0, varsayilan)
 INTRABAR_FAKEOUT_EXIT = os.environ.get("ST_INTRABAR_FAKEOUT_EXIT", "0").strip().lower() in ("1", "true", "on", "yes")
 # Giris penceresi: cizgi kirilimi SON 10 kapanmis mumda olduysa (yas 0..9) giris yapilir. Eski ST_MAX_SIGNAL_AGE_BARS degiskeni artik OKUNMAZ; yalnizca ST_ENTRY_WINDOW_BARS.
-ENTRY_WINDOW_BARS = max(1, int(float(os.environ.get("ST_ENTRY_WINDOW_BARS", "4"))))     # 15 dk mum x 4 = son 1 saat (saat basi taramayla ayni aralik)
+ENTRY_WINDOW_BARS = max(1, int(float(os.environ.get("ST_ENTRY_WINDOW_BARS", "1"))))     # varsayilan 1 = yalnizca SON kapanmis 15 dk mumdaki kirilim (yas 0); eski davranis icin ST_ENTRY_WINDOW_BARS=4
 MAX_SIGNAL_AGE_BARS = CONFIRM_BARS + CONFIRM_EXTRA_BARS + ENTRY_WINDOW_BARS
 WHIPSAW_BARS = int(os.environ.get("ST_WHIPSAW_BARS", "0"))   # eski 16 mumluk testere filtresi (onay kurali onun yerine gecti; 0 = kapali)
 # GERI CEKILME GIRISI: fiyat kirilimdan sonra hizla uzaklasip (LATE_ENTRY) sonra kirilan cizgi seviyesine geri yaklastiysa ve cizgiyi ters yonde gecmediyse giris yapilir.

@@ -2116,7 +2116,7 @@ def _st_open_notional(state):
 _REGIME_WARN = {'t': 0.0}
 
 
-def st_extra_gate(state, symbol, sig, price):
+def st_extra_gate(state, symbol, sig, price, relax=False):
     """Ek giris kapilari: yeni listeleme | BTC rejimi (trend aleyhine en fazla N pozisyon) | boyut/maruziyet siniri."""
     side = sig['side']
     try:
@@ -2144,7 +2144,7 @@ def st_extra_gate(state, symbol, sig, price):
                 return False, f'LOW_24H_VOLUME(24s hacim {_v24 / 1e6:.0f}M < {ST_MIN_VOL_USD / 1e6:.0f}M USDT)'
         except Exception as e:
             print(f'ST GATE | {symbol} 24s hacim okunamadi ({type(e).__name__}); kural atlandi', flush=True)
-    if sts.MIN_REL_VOL > 0 and sig.get('signal_time') is not None:
+    if sts.MIN_REL_VOL > 0 and sig.get('signal_time') is not None and not relax:
         try:
             _dv = fetch_cached(symbol, 'USD_M', CRYPTO_INTERVAL, 300)
             _rv = sts.signal_rel_volume(_dv.iloc[:-1].copy().set_index('close_time'), sig['signal_time'])
@@ -2152,7 +2152,7 @@ def st_extra_gate(state, symbol, sig, price):
                 return False, f'LOW_VOLUME(goreli hacim {_rv:.2f} < {sts.MIN_REL_VOL:g})'
         except Exception as e:
             print(f'ST GATE | {symbol} hacim filtresi okunamadi ({type(e).__name__}); kural atlandi', flush=True)
-    if sts.COUNTER_TREND_MAX >= 0 and symbol != sts.REGIME_SYMBOL:
+    if sts.COUNTER_TREND_MAX >= 0 and symbol != sts.REGIME_SYMBOL and not relax:
         reg = None
         try:
             _d = fetch_cached(sts.REGIME_SYMBOL, 'USD_M', BTC_REGIME_INTERVAL, 300)
@@ -2354,6 +2354,7 @@ def st_intrabar_short_check(state, now):
             if not ok:
                 _IB_SKIP[symbol] = time.time()
                 print(f"ST ENTRY | SHORT {symbol} (mum-ici) atlandi: {why}", flush=True)
+                log_rejected(state, symbol, 'INTRABAR', sig, price, why)
                 continue
             st_open_position(state, symbol, sig, price, r.get('atr'), now)
         except Exception as e:
@@ -2613,6 +2614,7 @@ def st_manage_positions(state, now):
 
 
 ST_REWATCH_HOURS = _env_float('ST_REWATCH_HOURS', 24.0)
+ST_REENTRY_RELAX = os.environ.get('ST_REENTRY_RELAX', '1').strip().lower() not in ('0', 'false', 'off', 'no')   # stop sonrasi yeniden giriste LOW_VOLUME ve COUNTER_TREND_LIMIT atlanir
 
 
 def st_reentry_check(state, now):
@@ -2641,9 +2643,10 @@ def st_reentry_check(state, now):
                     'signal_close': sig['signal_close'], 'level': sig['level'], 'st': sig.get('st'), 'age_bars': sig['age_bars']}
             ok, why = sts.entry_allowed(s_in, price, ind, symbol=symbol)
             if ok:
-                ok, why = st_extra_gate(state, symbol, s_in, price)
+                ok, why = st_extra_gate(state, symbol, s_in, price, relax=ST_REENTRY_RELAX)     # stop sonrasi donus: goreli hacim ve BTC yonu siniri uygulanmaz
             if not ok:
                 print(f"ST REENTRY | {sig['side']} {symbol} atlandi: {why}", flush=True)
+                log_rejected(state, symbol, 'REENTRY', s_in, price, why)       # stop sonrasi yeniden giris reddi de rejected_signals.csv'ye yazilir
                 continue
             pc = ind['close'].shift(1)
             tr = pd.concat([ind['high'] - ind['low'], (ind['high'] - pc).abs(), (ind['low'] - pc).abs()], axis=1).max(axis=1)
