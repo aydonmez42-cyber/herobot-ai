@@ -169,6 +169,7 @@ EMERGENCY_STOP_PCT = float(os.environ.get("ST_EMERGENCY_STOP_PCT", "10"))       
 EXCLUDE_SYMBOLS = {x.strip().upper() for x in os.environ.get("ST_EXCLUDE_SYMBOLS", "PAXGUSDT,XAUTUSDT,XAUUSDT,XAGUSDT").split(",") if x.strip()}
 # Girişte Supertrend stopu fiyattan bu % den uzaksa islem acilmaz (cok oynak coin; acil stop yok -> kayip siniri). 0 = kapali
 MAX_STOP_DIST_PCT = float(os.environ.get("ST_MAX_STOP_DIST_PCT", "10"))   # giriste Supertrend stopu fiyattan bu %'den uzaksa girilmez (STOP_TOO_FAR). Acil stop %10 oldugu icin bunun ustu anlamsiz. 0 = kapali
+UT_MAX_DIST_PCT = float(os.environ.get("ST_UT_MAX_DIST_PCT", "2.0"))     # UT Bot sinyalinde (yalniz UT, birlesik degil) fiyat Supertrend cizgisinden bu %'den uzaksa girilmez (UT_FAR_FROM_ST). 0 = kapali
 MAX_ATR_PCT = float(os.environ.get("ST_MAX_ATR_PCT", "3.5"))               # ATR(14)/fiyat % bu degerden buyukse girilmez (ATR_TOO_HIGH): asiri oynak coin. 0 = kapali
 MAX_RISK_USD = float(os.environ.get("ST_MAX_RISK_USD", "60"))              # tek islemde stop olursa kaybedilecek tutar bunu asmayacak sekilde nominal kucultulur. 0 = kapali
 
@@ -571,6 +572,11 @@ def entry_allowed(sig, last_price, ind=None, symbol=None):
         return False, "LAST_CANDLE_WRONG_SIDE_OF_ST"
     if ind is not None and not _ib and whipsaw_blocked(ind, sig):
         return False, "WHIPSAW_16"
+    if UT_MAX_DIST_PCT > 0 and sig.get("ut") and not sig.get("conf") and ind is not None and last_price and not _ib:
+        _stu = st_calc(ind, ST_PERIOD, ST_MULT)
+        _lnu = float(_stu["supertrend"].iloc[-1])
+        if _lnu == _lnu and _lnu > 0 and abs(float(last_price) - _lnu) / float(last_price) * 100.0 > UT_MAX_DIST_PCT:
+            return False, f"UT_FAR_FROM_ST(Supertrend cizgisine uzaklik %{abs(float(last_price) - _lnu) / float(last_price) * 100.0:.1f} > %{UT_MAX_DIST_PCT:g})"
     if MAX_STOP_DIST_PCT > 0 and last_price:
         line = None
         if ind is not None and not _ib:
