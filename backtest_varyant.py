@@ -109,7 +109,12 @@ def build_sra_variants(base_stop, base_emerg):
             V("SRA_asiri_degil (Stoch/RSI)", ("asiri",)), V("SRA_trend+adx", ("trend", "adx")), V("SRA_hepsi", ("trend", "adx", "asiri")),
             # --- kullanici kurali: ST yonunde Stoch (mavi/kirmizi) kesisimi (20 alti LONG / 80 ustu SHORT)
             {"name": "SRA_geri_cekilme_EK (mevcut girisler + yeni)", "group": "sra", "sts": dict(base), "run": {"sra_pb": True}},
-            {"name": "SRA_geri_cekilme_TEK (yalniz yeni)", "group": "sra", "sts": dict(base), "run": {"sra_pb": True, "skip": ("ST", "UT", "CONF")}}]
+            {"name": "SRA_geri_cekilme_TEK (yalniz yeni)", "group": "sra", "sts": dict(base), "run": {"sra_pb": True, "skip": ("ST", "UT", "CONF")}},
+            # --- gostergenin kendi cikisi (karsi Stoch bolgesi) ile; yalniz yeni giris. 'korumali' = acil stop/ST/kilit de aktif, 'kilitsiz' = yalniz acil stop + ST_STOP + gosterge cikisi
+            {"name": "SRA_TEK+cikis bolge (korumali)", "group": "sra", "sts": dict(base), "run": {"sra_pb": True, "skip": ("ST", "UT", "CONF"), "sra_exit": "zone"}},
+            {"name": "SRA_TEK+cikis kesisim (korumali)", "group": "sra", "sts": dict(base), "run": {"sra_pb": True, "skip": ("ST", "UT", "CONF"), "sra_exit": "cross"}},
+            {"name": "SRA_TEK+cikis bolge (kilitsiz)", "group": "sra", "sts": dict(base, LOCK_TIERS="", ATR_TRAIL_ARM_PCT=999.0), "run": {"sra_pb": True, "skip": ("ST", "UT", "CONF"), "sra_exit": "zone"}},
+            {"name": "SRA_TEK+cikis kesisim (kilitsiz)", "group": "sra", "sts": dict(base, LOCK_TIERS="", ATR_TRAIL_ARM_PCT=999.0), "run": {"sra_pb": True, "skip": ("ST", "UT", "CONF"), "sra_exit": "cross"}}]
 
 
 # ---------------------------------------------------------------- veri / onhesap
@@ -205,6 +210,12 @@ def run_variant(v):
         if "sra_pb" not in _G:
             _G["sra_pb"] = {s: sra.pullback_signals(_G["data"][s], _G["dir"][s], _G["line"][s]) for s in _G["data"]}
         kw["extra_cands"] = _G["sra_pb"]
+    xr = kw.pop("sra_exit", None)
+    if xr:
+        if "sra_x" not in _G:
+            _G["sra_x"] = {s: sra.exit_rules(_G["data"][s]) for s in _G["data"]}
+        X = _G["sra_x"]
+        kw["exit_rule"] = lambda s, side, j: bool(X[s][xr][0 if side == "LONG" else 1][j])
     comps = kw.pop("sra", ())
     if comps:
         if "sra" not in _G:

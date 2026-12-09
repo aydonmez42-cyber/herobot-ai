@@ -79,3 +79,19 @@ def pullback_signals(df, st_dir, st_line, p=None, lower=None, upper=None):
             out[j] = [("SRA", {"side": side, "signal_time": idx[j], "signal_close": float(close[j]), "age_bars": 0,
                                "st": float(ln), "kind": "SRA_" + side})]
     return out
+
+
+def exit_rules(df, p=None, lower=None, upper=None):
+    """Gostergenin 'close sign' (daire) mantiginin yeniden kurulumu: pozisyon KARSI Stochastic bolgesinde kapanir.
+    'bolge' : LONG -> Slow%D >= ust cizgi (80); SHORT -> Slow%D <= alt cizgi (20)
+    'kesisim': giris kuralinin aynasi: LONG -> %D, Slow%D'yi asagi keser ve Slow%D > 80; SHORT -> %D yukari keser ve Slow%D < 20
+    Doner: {kural: (long_exit_bool[n], short_exit_bool[n])} (kapanmis mum indeksiyle)"""
+    p = {**P, **(p or {})}
+    lo = p["lower"] if lower is None else lower
+    up = p["upper"] if upper is None else upper
+    a = compute(df, p)
+    d, sl = a["stoch_d"], a["stoch_slow"]
+    dp, sp = np.roll(d, 1), np.roll(sl, 1)
+    zone = (sl >= up, sl <= lo)
+    cross = ((dp >= sp) & (d < sl) & (sl > up), (dp <= sp) & (d > sl) & (sl < lo))
+    return {"zone": zone, "cross": cross}

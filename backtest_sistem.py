@@ -190,7 +190,7 @@ def candidates(ind):
     return out
 
 
-def run(data, equity0, fee, warm_scan=True, scan_min=15, max_pos=10, max_dir=0, skip=(), cand_cache=None, exit_hook=None, entry_filter=None, extra_cands=None):
+def run(data, equity0, fee, warm_scan=True, scan_min=15, max_pos=10, max_dir=0, skip=(), cand_cache=None, exit_hook=None, entry_filter=None, extra_cands=None, exit_rule=None):
     syms = list(data)
     n = min(len(d) for d in data.values())
     for s in syms:
@@ -221,6 +221,9 @@ def run(data, equity0, fee, warm_scan=True, scan_min=15, max_pos=10, max_dir=0, 
                 reason = sts.check_exit(p["pos"], df.iloc[max(0, j - WINDOW + 1): j + 1], c)
                 if reason == "ST_STOP":
                     fill = sign * (c - p["entry"]) / p["entry"] * 100.0
+            if reason is None and exit_rule is not None and str(p["kind"]).startswith("SRA") and exit_rule(s, side, j):
+                reason = "SRA_EXIT"                                # gostergenin kendi cikis isareti (karsi Stoch bolgesi): kapanis fiyatindan
+                fill = sign * (c - p["entry"]) / p["entry"] * 100.0
             if reason is not None:
                 if fill is None:
                     if reason == "EMERGENCY_STOP":
