@@ -15,6 +15,8 @@ from indicators import supertrend
 
 # Supertrend kaynagi: "ohlc4" = (Acilis+Yuksek+Dusuk+Kapanis)/4 (varsayilan) | "hl2" = (Yuksek+Dusuk)/2
 ST_SOURCE = os.environ.get("ST_SOURCE", "ohlc4").strip().lower()
+# Supertrend ATR yontemi: "sma" (VARSAYILAN) = TradingView'de "Change ATR Calculation Method?" isaretsiz (TR'nin 10 mumluk basit ortalamasi) | "rma" = Wilder ATR (eski robot davranisi, kutu isaretli)
+ST_ATR_METHOD = os.environ.get("ST_ATR_METHOD", "sma").strip().lower()
 # Giris modu: "flip" (VARSAYILAN) = yalnizca SON kapanmis mumda cizgiyi kirip kapatan coin | "state" = cizginin dogru tarafindaki her coin (onerilmez). Tarama LISTESI her zaman durum bazlidir (state_entry_signal).
 ENTRY_MODE = os.environ.get("ST_ENTRY_MODE", "flip").strip().lower()
 
@@ -24,7 +26,7 @@ def st_calc(df, period, mult):
     src = None
     if ST_SOURCE == "ohlc4" and "open" in df.columns:
         src = (df["open"] + df["high"] + df["low"] + df["close"]) / 4.0
-    return supertrend(df["high"], df["low"], df["close"], period, mult, src=src)
+    return supertrend(df["high"], df["low"], df["close"], period, mult, src=src, atr_method=ST_ATR_METHOD)
 
 ST_PERIOD = 10
 ST_MULT = float(os.environ.get("ST_MULT", "4.7"))                       # altcoin (1 saatlik mum) taramasi ve islemleri
