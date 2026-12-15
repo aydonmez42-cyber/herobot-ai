@@ -24,13 +24,16 @@ import numpy as np
 import pandas as pd
 import supertrend_signal as sts
 
-def _fast_supertrend(high, low, close, period=10, multiplier=3.0, src=None):
+def _fast_supertrend(high, low, close, period=10, multiplier=3.0, src=None, atr_method="rma"):
     """indicators.supertrend ile AYNI mantik (sonuclar ozdes), numpy ile ~100x hizli; yalniz backtest icin."""
     h = high.to_numpy(float); l = low.to_numpy(float); c = close.to_numpy(float); n = len(c)
     pc = np.r_[np.nan, c[:-1]]
     tr = np.fmax(np.fmax(h - l, np.abs(h - pc)), np.abs(l - pc))
     tr[0] = h[0] - l[0]
-    atr = pd.Series(tr).ewm(alpha=1.0 / period, adjust=False, min_periods=period).mean().to_numpy()
+    if str(atr_method).lower() == "sma":                        # TradingView: "Change ATR Calculation Method?" isaretsiz = TR'nin basit ortalamasi
+        atr = pd.Series(tr).rolling(period, min_periods=period).mean().to_numpy()
+    else:
+        atr = pd.Series(tr).ewm(alpha=1.0 / period, adjust=False, min_periods=period).mean().to_numpy()
     mid = (h + l) / 2.0 if src is None else src.to_numpy(float)
     bu = mid + multiplier * atr; bl = mid - multiplier * atr
     fu = bu.copy(); fl = bl.copy()

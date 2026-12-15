@@ -37,7 +37,7 @@ WINDOW = bs.WINDOW
 
 # ---------------------------------------------------------------- ayar uygulama
 STS_KEYS = ["LOCK_TIERS", "TRAIL_ARM_PCT", "TRAIL_FLOOR_PCT", "TRAIL_GAPS", "ATR_TRAIL_ON", "ATR_TRAIL_ARM_PCT",
-            "ATR_TRAIL_MULT", "ATR_TRAIL_MIN_LOCK", "MAX_STOP_DIST_PCT", "EMERGENCY_STOP_PCT"]
+            "ATR_TRAIL_MULT", "ATR_TRAIL_MIN_LOCK", "MAX_STOP_DIST_PCT", "EMERGENCY_STOP_PCT", "TP_PCT"]
 _SNAP = {k: getattr(sts, k) for k in STS_KEYS}
 
 
@@ -99,6 +99,23 @@ def build_variants(base_stop, base_emerg):
     ]
 
 
+def build_btcshort_variants(base_stop, base_emerg):
+    """Senaryo: yalniz SHORT + BTC 15 dk Supertrend DUSEN trendde (kapanis cizginin altinda). Acik pozisyonlar BTC yukari donse de kapanmaz;
+    cikis normal kurallarla (acil stop, kar kilidi, ATR izleyen kilit, coinin kendi Supertrend donus stopu) olur."""
+    base = {"MAX_STOP_DIST_PCT": base_stop, "EMERGENCY_STOP_PCT": base_emerg}
+
+    def V(name, run, **ov):
+        d = dict(base); d.update(ov)
+        return {"name": name, "group": "btc", "sts": d, "run": run}
+    return [V("BASE", {}),
+            V("SADECE_SHORT (BTC kapisi yok)", {"skip": ("LONG",)}),
+            V("SHORT + BTC15 dusen (SENARYO)", {"skip": ("LONG",), "btc_gate": "short_down"}),
+            V("SHORT + BTC15 dusen + TP %5", {"skip": ("LONG",), "btc_gate": "short_down"}, TP_PCT=5.0),
+            V("SHORT + BTC15 dusen + TP %10", {"skip": ("LONG",), "btc_gate": "short_down"}, TP_PCT=10.0),
+            V("SHORT + BTC15 dusen, ayni_yon_max5", {"skip": ("LONG",), "btc_gate": "short_down", "max_dir": 5}),
+            V("BTC yonuyle ayni (LONG yukari/SHORT asagi)", {"btc_gate": "same"})]
+
+
 def build_sra_variants(base_stop, base_emerg):
     """Stoch&RSI&ADX (yeniden kurulmus) ek giris filtreleri. Mevcut girisler (ST/UT/CONF) aynen kalir, yalnizca filtreyi gecenler acilir."""
     base = {"MAX_STOP_DIST_PCT": base_stop, "EMERGENCY_STOP_PCT": base_emerg}
@@ -125,7 +142,7 @@ def sig_hash():
             h.update(open(fn, "rb").read())
         except Exception:
             pass
-    h.update(repr((sts.ST_MULT, getattr(sts, "ST_SOURCE", None), sts.UT_WINDOW_BARS)).encode())
+    h.update(repr((sts.ST_MULT, getattr(sts, "ST_SOURCE", None), getattr(sts, "ST_ATR_METHOD", None), sts.UT_WINDOW_BARS)).encode())
     return h.hexdigest()[:10]
 
 
@@ -210,6 +227,15 @@ def run_variant(v):
         if "sra_pb" not in _G:
             _G["sra_pb"] = {s: sra.pullback_signals(_G["data"][s], _G["dir"][s], _G["line"][s]) for s in _G["data"]}
         kw["extra_cands"] = _G["sra_pb"]
+    bg = kw.pop("btc_gate", None)
+    if bg:
+        D = _G["dir"].get("BTCUSDT")
+        if D is None:
+            raise RuntimeError("btc_gate icin BTCUSDT sembol listesinde olmali")
+        if bg == "short_down":
+            kw["entry_filter"] = lambda s, side, j: side == "SHORT" and D[j] == -1
+        else:
+            kw["entry_filter"] = lambda s, side, j: (D[j] == -1 and side == "SHORT") or (D[j] == 1 and side == "LONG")
     xr = kw.pop("sra_exit", None)
     if xr:
         if "sra_x" not in _G:
@@ -290,10 +316,13 @@ def main():
     ap.add_argument("--combine", action="store_true", help="tekli sonuclardan en iyi birlesimleri de dene")
     ap.add_argument("--source", choices=["vision", "api"], default="vision", help="veri kaynagi: vision=data.binance.vision (varsayilan, 418 yok) | api=fapi")
     ap.add_argument("--sra", action="store_true", help="yalniz BASE + Stoch&RSI&ADX ek filtre varyantlarini calistir")
+    ap.add_argument("--btcshort", action="store_true", help="yalniz SHORT + BTC 15 dk dusen trend kapisi senaryosu (BTCUSDT dahil 10 coin, 365 gun)")
     ap.add_argument("--save-trades", action="store_true"); ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--selftest", action="store_true"); ap.add_argument("--out", default="varyant_sonuc")
     a = ap.parse_args()
-    syms = [x.strip().upper() for x in (a.symbols or (QUICK_SYMBOLS if a.quick else DEFAULT_SYMBOLS)).split(",") if x.strip()]
+    syms = [x.strip().upper() for x in (a.symbols or (QUICK_SYMBOLS if (a.quick or a.btcshort) else DEFAULT_SYMBOLS)).split(",") if x.strip()]
+    if a.btcshort and "BTCUSDT" not in syms:
+        syms.insert(0, "BTCUSDT")
     days = a.days or (180 if a.quick else 365)
 
     t0 = time.time()
@@ -315,7 +344,11 @@ def main():
 
     t_mid = idx[WINDOW + (n - WINDOW) // 2]
     t_edges = [idx[WINDOW + (n - WINDOW) * q // 4] for q in range(4)] + [idx[-1] + pd.Timedelta(days=1)]
-    variants = build_sra_variants(a.stop_limit, a.emergency) if a.sra else build_variants(a.stop_limit, a.emergency)
+    variants = (build_btcshort_variants(a.stop_limit, a.emergency) if a.btcshort else
+                build_sra_variants(a.stop_limit, a.emergency) if a.sra else build_variants(a.stop_limit, a.emergency))
+    if a.btcshort:
+        _bd = pickle.load(open(files["BTCUSDT"], "rb"))["dir"][WINDOW:n - 1]
+        print(f"BTC 15 dk Supertrend: dusen trend orani %{100 * (_bd == -1).mean():.1f}, yukselen %{100 * (_bd == 1).mean():.1f}", flush=True)
 
     def run_all(vs):
         res = []
@@ -374,6 +407,8 @@ def main():
              "Sutunlar: kaz%=isabet, ortKaz$/ortKayip$=islem basina ortalama USD, payoff=ortKaz/|ortKayip|, d$=BASE'e gore net fark, H1/H2=ilk/ikinci yari net USD, Q+=karli ceyrek sayisi (4 uzerinden), guvenilir=BASE'i iki yarida da en az +$25 ile, toplamda en az max($100, BASE'in %5'i) farkla gecti ve islem sayisi BASE'in >=%50'si (esitlik/gurultu EVET sayilmaz)", ""]
     lines += fmt_table(rows, base)
     b = base
+    if a.btcshort:
+        lines += ["", f"BTC 15 dk Supertrend (donem boyunca): dusen trend %{100 * (_bd == -1).mean():.1f} | yukselen %{100 * (_bd == 1).mean():.1f}. Kapi yalniz dusen trendde SHORT girisine izin verir; acik pozisyonlar BTC donse de kapanmaz."]
     lines += ["", f"BASE ayrintisi: n={b['n']}, isabet %{b['win%']:.1f}, ort. kazanc ${b['avgWin$']:.1f} ({b['avgWin%']:+.2f}%), ort. kayip ${b['avgLoss$']:.1f} ({b['avgLoss%']:+.2f}%), "
               f"payoff {b['payoff']:.2f}, bitis bakiyesi ${b['end_eq']:,.0f}, ort. tutma {b['hold_h']:.1f} saat, en iyi 5 islemin payi %{b['top5share']:.0f}"]
     lines += ["", "NASIL OKUNUR:",
